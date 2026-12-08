@@ -20,3 +20,8 @@ captures/
 # OS
 .DS_Store
 Thumbs.db
+
+# Signing / Keystores
+*.jks
+*.keystore
+android/keystore.properties
