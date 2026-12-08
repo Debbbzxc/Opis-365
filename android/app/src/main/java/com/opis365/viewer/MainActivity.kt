@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.opis365.viewer.data.AppPreferences
 import com.opis365.viewer.data.RecentDocument
+import com.opis365.viewer.data.SUPPORTED_DOCUMENT_MIME_TYPES
 import com.opis365.viewer.ui.home.HomeScreen
 import com.opis365.viewer.ui.theme.Opis365Theme
 import kotlinx.coroutines.launch
@@ -47,7 +48,7 @@ class MainActivity : ComponentActivity() {
                 HomeScreen(
                     recents = recents,
                     preferences = prefs,
-                    onOpenDocumentPicker = { openDocumentLauncher.launch(arrayOf("*/*")) },
+                    onOpenDocumentPicker = { openDocumentLauncher.launch(SUPPORTED_DOCUMENT_MIME_TYPES) },
                     onOpenRecent = { doc -> openRecent(doc) },
                     onTogglePin = { doc ->
                         lifecycleScope.launch { app.repository.togglePin(doc.uriString) }

@@ -1,6 +1,7 @@
 package com.opis365.viewer.ui.viewer
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,6 +32,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opis365.viewer.data.RustDocumentEngine
+import com.opis365.viewer.data.SavedReadingPosition
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uniffi.opis_core.SyntaxKind
 import uniffi.opis_core.TextHandle
@@ -47,14 +50,22 @@ fun CodeTextViewer(
     wrapLines: Boolean,
     searchQuery: String,
     activeSearchHit: TextSearchHit?,
+    initialPosition: SavedReadingPosition,
+    onPositionChanged: (SavedReadingPosition) -> Unit,
+    onToggleImmersive: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val totalLines = remember(handle) { handle.totalLines().toInt() }
     val lineCache = remember(handle) { mutableStateMapOf<Int, TextLine>() }
     val requestedChunks = remember(handle) { mutableSetOf<Int>() }
-    val listState = rememberLazyListState()
+    val safeStartLine = initialPosition.pageOrRow.coerceIn(0, (totalLines - 1).coerceAtLeast(0))
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = safeStartLine,
+        initialFirstVisibleItemScrollOffset = initialPosition.scrollOffset.coerceAtLeast(0),
+    )
     val hScroll = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val zoomState = rememberZoomState(minScale = 1f, maxScale = 4f, doubleTapScale = 2.0f)
 
     fun ensureChunkLoaded(lineZeroIdx: Int) {
         val chunkStart = (lineZeroIdx / TEXT_CHUNK_SIZE) * TEXT_CHUNK_SIZE
@@ -72,7 +83,19 @@ fun CodeTextViewer(
     }
 
     LaunchedEffect(handle, totalLines) {
-        if (totalLines > 0) ensureChunkLoaded(0)
+        if (totalLines > 0) {
+            ensureChunkLoaded(safeStartLine)
+        }
+    }
+
+    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        delay(250)
+        onPositionChanged(
+            SavedReadingPosition(
+                pageOrRow = listState.firstVisibleItemIndex,
+                scrollOffset = listState.firstVisibleItemScrollOffset,
+            ),
+        )
     }
 
     LaunchedEffect(activeSearchHit) {
@@ -90,17 +113,26 @@ fun CodeTextViewer(
     val defaultColor = MaterialTheme.colorScheme.onSurface
     val matchBg = MaterialTheme.colorScheme.secondaryContainer
 
-    SelectionContainer {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .then(if (wrapLines) Modifier else Modifier.horizontalScroll(hScroll)),
-        ) {
-            LazyColumn(
-                state = listState,
-                modifier = if (wrapLines) Modifier.fillMaxSize() else Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp),
+    ZoomableContainer(
+        zoomState = zoomState,
+        modifier = modifier.fillMaxSize(),
+        onSingleTap = onToggleImmersive,
+        onVerticalBoundaryPan = { residualY ->
+            scope.launch { listState.scrollBy(-residualY) }
+        },
+    ) {
+        SelectionContainer {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (wrapLines) Modifier else Modifier.horizontalScroll(hScroll)),
             ) {
+                LazyColumn(
+                    state = listState,
+                    userScrollEnabled = !zoomState.isZoomed,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp),
+                ) {
                 items(count = totalLines, key = { it }) { idx ->
                     ensureChunkLoaded(idx)
                     if (idx + 50 < totalLines) ensureChunkLoaded(idx + 50)
@@ -203,5 +235,6 @@ fun CodeTextViewer(
                 }
             }
         }
+    }
     }
 }

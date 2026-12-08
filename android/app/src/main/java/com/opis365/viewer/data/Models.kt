@@ -31,6 +31,9 @@ data class RecentDocument(
     val lastOpenedMillis: Long,
     val isPinned: Boolean = false,
     val cachedFallbackPath: String? = null,
+    val lastPageOrRow: Int = 0,
+    val lastScrollOffset: Int = 0,
+    val lastSheetIndex: Int = 0,
 ) {
     val format: DocumentFormat
         get() = runCatching { DocumentFormat.valueOf(formatName) }.getOrDefault(DocumentFormat.UNKNOWN)
@@ -38,6 +41,37 @@ data class RecentDocument(
     val category: DocumentCategory
         get() = runCatching { DocumentCategory.valueOf(categoryName) }.getOrDefault(DocumentCategory.UNKNOWN)
 }
+
+data class SavedReadingPosition(
+    val pageOrRow: Int = 0,
+    val scrollOffset: Int = 0,
+    val sheetIndex: Int = 0,
+)
+
+val SUPPORTED_DOCUMENT_MIME_TYPES: Array<String> = arrayOf(
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.oasis.opendocument.text",
+    "application/rtf",
+    "text/rtf",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-excel",
+    "application/vnd.oasis.opendocument.spreadsheet",
+    "text/csv",
+    "text/comma-separated-values",
+    "application/csv",
+    "text/tab-separated-values",
+    "text/tsv",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.oasis.opendocument.presentation",
+    "text/plain",
+    "text/markdown",
+    "text/x-markdown",
+    "application/json",
+    "text/json",
+    "application/xml",
+    "text/xml",
+)
 
 data class AppPreferences(
     val readingTheme: ReadingTheme = ReadingTheme.SYSTEM,

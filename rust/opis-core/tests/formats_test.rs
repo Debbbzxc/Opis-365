@@ -4,8 +4,8 @@ use std::path::PathBuf;
 
 use opis_core::{
     detect_format, inspect_pdf, open_spreadsheet, open_text_document, parse_markdown_document,
-    parse_presentation, parse_word_document, search_pdf_text, unlock_pdf_to_path, DocBlock,
-    DocumentFormat, OpisError, SyntaxKind,
+    parse_presentation, parse_word_document, parse_word_print_document, search_pdf_text,
+    unlock_pdf_to_path, DocBlock, DocumentFormat, OpisError, SyntaxKind,
 };
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
@@ -437,4 +437,119 @@ fn test_pdf_inspect_and_search() {
     .unwrap();
     assert_eq!(unlocked.page_count, 1);
     let _ = OpisError::PasswordRequired;
+}
+
+
+#[test]
+fn test_word_print_document_layout_and_styles() {
+    let dir = temp_dir("docx_print");
+    let docx_path = dir.join("styled.docx");
+    let img_dir = dir.join("imgs");
+
+    let rels = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rIdH1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>
+  <Relationship Id="rIdF1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>
+</Relationships>"#;
+
+    let styles = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:docDefaults>
+    <w:rPrDefault><w:rPr><w:rFonts w:ascii="Georgia"/><w:sz w:val="24"/></w:rPr></w:rPrDefault>
+  </w:docDefaults>
+  <w:style w:type="paragraph" w:styleId="Heading1">
+    <w:name w:val="heading 1"/>
+    <w:rPr><w:b/><w:sz w:val="36"/><w:color w:val="1E3A8A"/></w:rPr>
+  </w:style>
+</w:styles>"#;
+
+    let header = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t>Confidential Draft</w:t></w:r></w:p>
+</w:hdr>"#;
+
+    let footer = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>Opis 365 Print Layout</w:t></w:r></w:p>
+</w:ftr>"#;
+
+    let doc = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <w:body>
+    <w:p>
+      <w:pPr><w:pStyle w:val="Heading1"/><w:jc w:val="center"/></w:pPr>
+      <w:r><w:t>Annual Report</w:t></w:r>
+    </w:p>
+    <w:p>
+      <w:pPr><w:jc w:val="both"/><w:ind w:firstLine="360"/></w:pPr>
+      <w:r><w:rPr><w:color w:val="B91C1C"/><w:b/></w:rPr><w:t>Important</w:t></w:r>
+      <w:r><w:t> body text.</w:t></w:r>
+    </w:p>
+    <w:p><w:r><w:br w:type="page"/></w:r></w:p>
+    <w:tbl>
+      <w:tr><w:tc><w:tcPr><w:shd w:fill="E2E8F0"/></w:tcPr><w:p><w:r><w:t>Quarter</w:t></w:r></w:p></w:tc></w:tr>
+      <w:tr><w:tc><w:p><w:r><w:t>Q4</w:t></w:r></w:p></w:tc></w:tr>
+    </w:tbl>
+    <w:sectPr>
+      <w:headerReference w:type="default" r:id="rIdH1"/>
+      <w:footerReference w:type="default" r:id="rIdF1"/>
+      <w:pgSz w:w="11906" w:h="16838"/>
+      <w:pgMar w:top="1440" w:right="1080" w:bottom="1440" w:left="1080"/>
+    </w:sectPr>
+  </w:body>
+</w:document>"#;
+
+    write_zip(
+        &docx_path,
+        &[
+            ("word/_rels/document.xml.rels", rels),
+            ("word/styles.xml", styles),
+            ("word/header1.xml", header),
+            ("word/footer1.xml", footer),
+            ("word/document.xml", doc),
+        ],
+    );
+
+    let print_doc = parse_word_print_document(
+        docx_path.to_string_lossy().into(),
+        img_dir.to_string_lossy().into(),
+    )
+    .unwrap();
+
+    assert!((print_doc.page_width_pt - 595.3).abs() < 0.2);
+    assert!((print_doc.page_height_pt - 841.9).abs() < 0.2);
+    assert!((print_doc.margin_left_pt - 54.0).abs() < 0.1);
+    assert_eq!(print_doc.outline.len(), 1);
+    assert_eq!(print_doc.outline[0].title, "Annual Report");
+    assert!(print_doc.html_body.contains("id=\"h-0\""));
+    assert!(print_doc.html_body.contains("text-align:center"));
+    assert!(print_doc.html_body.contains("text-align:justify"));
+    assert!(print_doc.html_body.contains("#B91C1C"));
+    assert!(print_doc.html_body.contains("class=\"page-break\""));
+    assert!(print_doc.html_body.contains("class=\"doc-table\""));
+    assert!(print_doc
+        .header_html
+        .as_deref()
+        .unwrap_or("")
+        .contains("Confidential Draft"));
+    assert!(print_doc
+        .footer_html
+        .as_deref()
+        .unwrap_or("")
+        .contains("Opis 365 Print Layout"));
+}
+
+
+#[test]
+fn test_debug_sample_xls_opens_with_calamine() {
+    let xls_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../android/app/src/debug/assets/samples/sample_legacy.xls");
+    assert!(xls_path.exists(), "Missing {:?}", xls_path);
+    let handle = open_spreadsheet(xls_path.to_string_lossy().into()).unwrap();
+    let metas = handle.sheet_metas();
+    assert_eq!(metas.len(), 1);
+    assert_eq!(metas[0].name, "Legacy");
+    let chunk = handle.get_rows(0, 0, 10).unwrap();
+    assert_eq!(chunk.rows[0], vec!["Item", "Category", "Qty", "Unit Price"]);
+    assert_eq!(chunk.rows[1][0], "Archival Paper Ream");
 }

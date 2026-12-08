@@ -9,7 +9,7 @@ import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,7 +32,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,17 +48,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidColorFilter
 import androidx.compose.ui.graphics.asComposeColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.opis365.viewer.data.SavedReadingPosition
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -77,14 +73,16 @@ fun PdfViewer(
     pdfInfo: PdfInfo,
     isDarkSurface: Boolean,
     invertInDark: Boolean,
+    initialPosition: SavedReadingPosition,
     jumpToPageRequest: Pair<Int, Long>?,
     showOutlineSheet: Boolean,
     onDismissOutline: () -> Unit,
     onPageChanged: (currentPageZeroBased: Int, totalPages: Int) -> Unit,
+    onPositionChanged: (SavedReadingPosition) -> Unit,
+    onToggleImmersive: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
     val renderMutex = remember(localPath) { Mutex() }
 
     val rendererHolder = remember(localPath) {
@@ -103,14 +101,19 @@ fun PdfViewer(
     }
 
     val pageCache = remember(localPath) {
-        object : LruCache<Int, Bitmap>(6) {
-            override fun entryRemoved(evicted: Boolean, key: Int, oldValue: Bitmap, newValue: Bitmap?) {
+        object : LruCache<String, Bitmap>(8) {
+            override fun entryRemoved(evicted: Boolean, key: String, oldValue: Bitmap, newValue: Bitmap?) {
                 // Let GC reclaim evicted bitmaps safely outside active draw frames
             }
         }
     }
 
     val pageCount = rendererHolder?.second?.pageCount ?: pdfInfo.pageCount.toInt()
+    val safeInitialPage = initialPosition.pageOrRow.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = safeInitialPage,
+        initialFirstVisibleItemScrollOffset = initialPosition.scrollOffset.coerceAtLeast(0),
+    )
 
     val currentPage by remember {
         derivedStateOf { listState.firstVisibleItemIndex.coerceIn(0, (pageCount - 1).coerceAtLeast(0)) }
@@ -120,6 +123,16 @@ fun PdfViewer(
         onPageChanged(currentPage, pageCount)
     }
 
+    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        delay(250)
+        onPositionChanged(
+            SavedReadingPosition(
+                pageOrRow = listState.firstVisibleItemIndex,
+                scrollOffset = listState.firstVisibleItemScrollOffset,
+            ),
+        )
+    }
+
     LaunchedEffect(jumpToPageRequest) {
         val req = jumpToPageRequest ?: return@LaunchedEffect
         if (pageCount > 0) {
@@ -127,9 +140,17 @@ fun PdfViewer(
         }
     }
 
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offsetX by remember { mutableFloatStateOf(0f) }
-    var offsetY by remember { mutableFloatStateOf(0f) }
+    val zoomState = rememberZoomState(minScale = 1f, maxScale = 5f, doubleTapScale = 2.5f)
+    var renderBucket by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(zoomState.scale) {
+        delay(220)
+        renderBucket = when {
+            zoomState.scale >= 3.3f -> 3.5f
+            zoomState.scale >= 2.1f -> 2.5f
+            zoomState.scale >= 1.35f -> 1.75f
+            else -> 1f
+        }
+    }
 
     val invertColorFilter = remember(isDarkSurface, invertInDark) {
         if (isDarkSurface && invertInDark) {
@@ -160,85 +181,32 @@ fun PdfViewer(
 
     val pdfRenderer = rendererHolder.second
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .pointerInput(Unit) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    val newScale = (scale * zoom).coerceIn(1f, 3.5f)
-                    scale = newScale
-                    if (newScale > 1.02f) {
-                        val maxX = size.width * (newScale - 1f) / 2f
-                        val maxY = size.height * (newScale - 1f) / 2f
-                        offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
-                        offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
-                    } else {
-                        offsetX = 0f
-                        offsetY = 0f
-                    }
-                }
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val baseWidthPx = with(LocalDensity.current) { maxWidth.toPx() * 1.35f }
+        val targetWidthPx = (baseWidthPx * renderBucket).roundToInt().coerceIn(720, 3200)
+
+        ZoomableContainer(
+            zoomState = zoomState,
+            onSingleTap = onToggleImmersive,
+            onVerticalBoundaryPan = { residualY ->
+                scope.launch { listState.scrollBy(-residualY) }
             },
-    ) {
-        val targetWidthPx = with(LocalDensity.current) {
-            (maxWidth.toPx() * 1.6f).roundToInt().coerceIn(720, 2200)
-        }
-
-        LazyColumn(
-            state = listState,
-            userScrollEnabled = scale <= 1.05f,
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 160.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = offsetX
-                    translationY = offsetY
-                },
         ) {
-            items(count = pageCount, key = { it }) { pageIdx ->
-                PdfPageCard(
-                    pageIndex = pageIdx,
-                    pdfRenderer = pdfRenderer,
-                    renderMutex = renderMutex,
-                    cache = pageCache,
-                    targetWidthPx = targetWidthPx,
-                    colorFilter = invertColorFilter,
-                )
-            }
-        }
-
-        if (pageCount > 1) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(start = 20.dp, end = 20.dp, bottom = 84.dp),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-                tonalElevation = 4.dp,
+            LazyColumn(
+                state = listState,
+                userScrollEnabled = !zoomState.isZoomed,
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize(),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = "${currentPage + 1} / $pageCount",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Slider(
-                        value = currentPage.toFloat(),
-                        onValueChange = { pos ->
-                            val target = pos.roundToInt().coerceIn(0, pageCount - 1)
-                            scope.launch { listState.scrollToItem(target) }
-                        },
-                        valueRange = 0f..(pageCount - 1).toFloat(),
-                        modifier = Modifier.weight(1f),
+                items(count = pageCount, key = { it }) { pageIdx ->
+                    PdfPageCard(
+                        pageIndex = pageIdx,
+                        pdfRenderer = pdfRenderer,
+                        renderMutex = renderMutex,
+                        cache = pageCache,
+                        targetWidthPx = targetWidthPx,
+                        colorFilter = invertColorFilter,
                     )
                 }
             }
@@ -291,15 +259,16 @@ private fun PdfPageCard(
     pageIndex: Int,
     pdfRenderer: PdfRenderer,
     renderMutex: Mutex,
-    cache: LruCache<Int, Bitmap>,
+    cache: LruCache<String, Bitmap>,
     targetWidthPx: Int,
     colorFilter: androidx.compose.ui.graphics.ColorFilter?,
 ) {
-    var bitmap by remember(pageIndex, pdfRenderer) { mutableStateOf(cache.get(pageIndex)) }
+    val cacheKey = "$pageIndex@$targetWidthPx"
+    var bitmap by remember(pageIndex, pdfRenderer) { mutableStateOf(cache.get(cacheKey)) }
     var aspectRatio by remember(pageIndex) { mutableFloatStateOf(0.77f) }
 
     LaunchedEffect(pageIndex, targetWidthPx) {
-        val cached = cache.get(pageIndex)
+        val cached = cache.get(cacheKey)
         if (cached != null && !cached.isRecycled) {
             bitmap = cached
             aspectRatio = cached.width.toFloat() / cached.height.toFloat()
@@ -315,7 +284,7 @@ private fun PdfPageCard(
                         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                         bmp.eraseColor(android.graphics.Color.WHITE)
                         page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        cache.put(pageIndex, bmp)
+                        cache.put(cacheKey, bmp)
                         bmp to ratio
                     }
                 }.getOrNull()

@@ -49,13 +49,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opis365.viewer.data.RustDocumentEngine
+import com.opis365.viewer.data.SavedReadingPosition
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uniffi.opis_core.SheetMeta
 import uniffi.opis_core.SheetSearchHit
 import uniffi.opis_core.SpreadsheetHandle
+import kotlin.math.max
 
 private const val PAGE_CHUNK_SIZE = 120
 
@@ -66,21 +70,53 @@ fun SpreadsheetViewer(
     engine: RustDocumentEngine,
     fontScale: Float,
     activeSearchHit: SheetSearchHit?,
+    initialPosition: SavedReadingPosition,
+    onPositionChanged: (SavedReadingPosition) -> Unit,
+    onToggleImmersive: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sheetMetas: List<SheetMeta> = remember(handle) { handle.sheetMetas() }
-    var selectedSheet by remember(handle) { mutableIntStateOf(0) }
+    val initialSheet = initialPosition.sheetIndex.coerceIn(0, (sheetMetas.size - 1).coerceAtLeast(0))
+    var selectedSheet by remember(handle) { mutableIntStateOf(initialSheet) }
     val currentMeta = sheetMetas.getOrNull(selectedSheet)
     val totalRows = currentMeta?.rowCount?.toInt() ?: 0
     val colCount = (currentMeta?.columnCount?.toInt() ?: 0).coerceAtLeast(1)
 
     val rowCache = remember(handle, selectedSheet) { mutableStateMapOf<Int, List<String>>() }
+    val colWidthBaseDp = remember(handle, selectedSheet) { mutableStateMapOf<Int, Float>() }
     val requestedChunks = remember(handle, selectedSheet) { mutableSetOf<Int>() }
     val hScroll = rememberScrollState()
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = if (selectedSheet == initialSheet) initialPosition.pageOrRow.coerceAtLeast(0) else 0,
+        initialFirstVisibleItemScrollOffset = if (selectedSheet == initialSheet) initialPosition.scrollOffset.coerceAtLeast(0) else 0,
+    )
     val scope = rememberCoroutineScope()
+    val zoomState = rememberZoomState(minScale = 0.7f, maxScale = 3.0f, doubleTapScale = 1.75f)
 
     var inspectedCell by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
+
+    fun updateAutoFitWidths(rows: List<List<String>>) {
+        for (row in rows) {
+            row.forEachIndexed { colIdx, text ->
+                val needed = (text.length.coerceAtMost(32) * 8.2f + 24f).coerceIn(76f, 260f)
+                val existing = colWidthBaseDp[colIdx] ?: 76f
+                if (needed > existing) {
+                    colWidthBaseDp[colIdx] = needed
+                }
+            }
+        }
+    }
+
+    fun colWidth(colIdx: Int): Dp {
+        val base = colWidthBaseDp[colIdx] ?: 112f
+        return (base * fontScale * zoomState.scale).dp
+    }
+
+    val rowHeightDp = (38f * fontScale * zoomState.scale).coerceIn(28f, 92f).dp
+    val headerRowHeightDp = (34f * fontScale * zoomState.scale).coerceIn(26f, 80f).dp
+    val rowIndexWidthDp = (54f * zoomState.scale).coerceIn(38f, 96f).dp
+    val cellFontSp = (13f * fontScale * zoomState.scale).sp
+    val labelFontSp = (12f * zoomState.scale).sp
 
     fun ensureChunkLoaded(rowIndex: Int) {
         val chunkStart = (rowIndex / PAGE_CHUNK_SIZE) * PAGE_CHUNK_SIZE
@@ -90,6 +126,7 @@ fun SpreadsheetViewer(
             runCatching {
                 engine.fetchSheetRows(handle, selectedSheet, chunkStart.toLong(), PAGE_CHUNK_SIZE)
             }.onSuccess { chunk ->
+                updateAutoFitWidths(chunk.rows)
                 chunk.rows.forEachIndexed { offset, row ->
                     rowCache[chunkStart + offset] = row
                 }
@@ -103,14 +140,27 @@ fun SpreadsheetViewer(
         }
     }
 
+    LaunchedEffect(selectedSheet, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        delay(250)
+        onPositionChanged(
+            SavedReadingPosition(
+                pageOrRow = listState.firstVisibleItemIndex,
+                scrollOffset = listState.firstVisibleItemScrollOffset,
+                sheetIndex = selectedSheet,
+            ),
+        )
+    }
+
     LaunchedEffect(activeSearchHit) {
         val hit = activeSearchHit ?: return@LaunchedEffect
         val targetSheet = hit.sheetIndex.toInt()
         if (targetSheet in sheetMetas.indices) {
             selectedSheet = targetSheet
-            val targetRow = hit.row.toInt().coerceIn(0, (sheetMetas[targetSheet].rowCount.toInt() - 1).coerceAtLeast(0))
+            val maxRow = (sheetMetas[targetSheet].rowCount.toInt() - 1).coerceAtLeast(0)
+            val targetRow = hit.row.toInt().coerceIn(0, maxRow)
             ensureChunkLoaded(targetRow)
-            listState.animateScrollToItem(targetRow)
+            val scrollItem = max(0, targetRow - 1)
+            listState.animateScrollToItem(scrollItem)
         }
     }
 
@@ -146,94 +196,86 @@ fun SpreadsheetViewer(
                 )
             }
         } else {
-            // Sticky Column Header (A, B, C...)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(54.dp)
-                        .height(34.dp)
-                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "#",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Row(modifier = Modifier.horizontalScroll(hScroll)) {
-                    for (c in 0 until colCount) {
-                        Box(
-                            modifier = Modifier
-                                .width(128.dp)
-                                .height(34.dp)
-                                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = columnLabel(c),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-
-            LazyColumn(
-                state = listState,
+            ZoomableContainer(
+                zoomState = zoomState,
+                allowPanWhenZoomed = false,
+                transformContent = false,
+                onSingleTap = onToggleImmersive,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 96.dp),
             ) {
-                items(count = totalRows, key = { it }) { rowIdx ->
-                    ensureChunkLoaded(rowIdx)
-                    if (rowIdx + 40 < totalRows) {
-                        ensureChunkLoaded(rowIdx + 40)
-                    }
-                    val cells = rowCache[rowIdx]
-                    val isHeaderRow = rowIdx == 0
-                    val rowBg = when {
-                        isHeaderRow -> MaterialTheme.colorScheme.surfaceContainer
-                        rowIdx % 2 == 1 -> MaterialTheme.colorScheme.surfaceContainerLowest
-                        else -> Color.Transparent
-                    }
-
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Sticky Column Header (A, B, C...)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(rowBg),
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(54.dp)
-                                .height(38.dp)
-                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .width(rowIndexWidthDp)
+                                .height(headerRowHeightDp)
                                 .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "${rowIdx + 1}",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "#",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = labelFontSp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Row(modifier = Modifier.horizontalScroll(hScroll)) {
                             for (c in 0 until colCount) {
-                                val text = cells?.getOrNull(c).orEmpty()
+                                Box(
+                                    modifier = Modifier
+                                        .width(colWidth(c))
+                                        .height(headerRowHeightDp)
+                                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = columnLabel(c),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = labelFontSp),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Frozen Header Row (Row 0)
+                    val frozenHeaderCells = rowCache[0]
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceContainer),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(rowIndexWidthDp)
+                                .height(rowHeightDp)
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "1",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = labelFontSp),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Row(modifier = Modifier.horizontalScroll(hScroll)) {
+                            for (c in 0 until colCount) {
+                                val text = frozenHeaderCells?.getOrNull(c).orEmpty()
                                 val isHit = activeSearchHit != null &&
                                     activeSearchHit.sheetIndex.toInt() == selectedSheet &&
-                                    activeSearchHit.row.toInt() == rowIdx &&
+                                    activeSearchHit.row.toInt() == 0 &&
                                     activeSearchHit.column.toInt() == c
 
                                 Box(
                                     modifier = Modifier
-                                        .width(128.dp)
-                                        .height(38.dp)
+                                        .width(colWidth(c))
+                                        .height(rowHeightDp)
                                         .background(
                                             if (isHit) {
                                                 MaterialTheme.colorScheme.secondaryContainer
@@ -241,9 +283,9 @@ fun SpreadsheetViewer(
                                                 Color.Transparent
                                             },
                                         )
-                                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
                                         .clickable(enabled = text.isNotEmpty()) {
-                                            inspectedCell = Triple(rowIdx, c, text)
+                                            inspectedCell = Triple(0, c, text)
                                         }
                                         .padding(horizontal = 8.dp),
                                     contentAlignment = Alignment.CenterStart,
@@ -251,13 +293,94 @@ fun SpreadsheetViewer(
                                     Text(
                                         text = text,
                                         style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontSize = (13f * fontScale).sp,
-                                            fontWeight = if (isHeaderRow || isHit) FontWeight.SemiBold else FontWeight.Normal,
-                                            fontFamily = if (text.toDoubleOrNull() != null) FontFamily.Monospace else FontFamily.SansSerif,
+                                            fontSize = cellFontSp,
+                                            fontWeight = FontWeight.SemiBold,
                                         ),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(thickness = 1.5.dp, color = MaterialTheme.colorScheme.outline)
+
+                    val bodyRowCount = (totalRows - 1).coerceAtLeast(0)
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 96.dp),
+                    ) {
+                        items(count = bodyRowCount, key = { it + 1 }) { offset ->
+                            val rowIdx = offset + 1
+                            ensureChunkLoaded(rowIdx)
+                            if (rowIdx + 40 < totalRows) {
+                                ensureChunkLoaded(rowIdx + 40)
+                            }
+                            val cells = rowCache[rowIdx]
+                            val rowBg = if (rowIdx % 2 == 1) {
+                                MaterialTheme.colorScheme.surfaceContainerLowest
+                            } else {
+                                Color.Transparent
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(rowBg),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(rowIndexWidthDp)
+                                        .height(rowHeightDp)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "${rowIdx + 1}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = labelFontSp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Row(modifier = Modifier.horizontalScroll(hScroll)) {
+                                    for (c in 0 until colCount) {
+                                        val text = cells?.getOrNull(c).orEmpty()
+                                        val isHit = activeSearchHit != null &&
+                                            activeSearchHit.sheetIndex.toInt() == selectedSheet &&
+                                            activeSearchHit.row.toInt() == rowIdx &&
+                                            activeSearchHit.column.toInt() == c
+
+                                        Box(
+                                            modifier = Modifier
+                                                .width(colWidth(c))
+                                                .height(rowHeightDp)
+                                                .background(
+                                                    if (isHit) {
+                                                        MaterialTheme.colorScheme.secondaryContainer
+                                                    } else {
+                                                        Color.Transparent
+                                                    },
+                                                )
+                                                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                                                .clickable(enabled = text.isNotEmpty()) {
+                                                    inspectedCell = Triple(rowIdx, c, text)
+                                                }
+                                                .padding(horizontal = 8.dp),
+                                            contentAlignment = Alignment.CenterStart,
+                                        ) {
+                                            Text(
+                                                text = text,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontSize = cellFontSp,
+                                                    fontWeight = if (isHit) FontWeight.SemiBold else FontWeight.Normal,
+                                                    fontFamily = if (text.toDoubleOrNull() != null) FontFamily.Monospace else FontFamily.SansSerif,
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

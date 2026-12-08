@@ -8,6 +8,7 @@ import uniffi.opis_core.DocumentMetadata
 import uniffi.opis_core.PdfInfo
 import uniffi.opis_core.PdfSearchHit
 import uniffi.opis_core.PresentationDocument
+import uniffi.opis_core.PrintDocument
 import uniffi.opis_core.RowChunk
 import uniffi.opis_core.SheetSearchHit
 import uniffi.opis_core.SpreadsheetHandle
@@ -23,6 +24,7 @@ import uniffi.opis_core.openTextDocument
 import uniffi.opis_core.parseMarkdownDocument
 import uniffi.opis_core.parsePresentation
 import uniffi.opis_core.parseWordDocument
+import uniffi.opis_core.parseWordPrintDocument
 import uniffi.opis_core.searchPdfText
 import uniffi.opis_core.unlockPdfToPath
 import java.io.File
@@ -61,6 +63,10 @@ class RustDocumentEngine(private val context: Context) {
 
     suspend fun loadWord(path: String): WordDocument = withContext(Dispatchers.IO) {
         parseWordDocument(path, imageCacheDirFor(path))
+    }
+
+    suspend fun loadWordPrint(path: String): PrintDocument = withContext(Dispatchers.IO) {
+        parseWordPrintDocument(path, imageCacheDirFor(path))
     }
 
     suspend fun loadMarkdown(path: String): WordDocument = withContext(Dispatchers.IO) {

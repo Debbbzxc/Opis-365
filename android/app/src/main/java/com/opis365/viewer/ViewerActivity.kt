@@ -18,10 +18,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.opis365.viewer.data.AppPreferences
 import com.opis365.viewer.data.ResolvedDocumentFile
+import com.opis365.viewer.data.SavedReadingPosition
 import com.opis365.viewer.ui.theme.Opis365Theme
 import com.opis365.viewer.ui.viewer.LoadedDocumentContent
 import com.opis365.viewer.ui.viewer.ViewerScreen
@@ -91,6 +95,11 @@ class ViewerActivity : ComponentActivity() {
                     onToggleInvertPdf = { e -> lifecycleScope.launch { app.repository.setInvertPdfInDark(e) } },
                     onChangeFontScale = { s -> lifecycleScope.launch { app.repository.setFontScale(s) } },
                     onToggleWrapCode = { w -> lifecycleScope.launch { app.repository.setWrapCodeLines(w) } },
+                    onSavePosition = { pos ->
+                        val uriStr = currentUriString ?: return@ViewerScreen
+                        lifecycleScope.launch { app.repository.saveReadingPosition(uriStr, pos) }
+                    },
+                    onImmersiveChanged = { immersive -> applyImmersiveSystemBars(immersive) },
                 )
             }
         }
@@ -153,7 +162,7 @@ class ViewerActivity : ComponentActivity() {
                         LoadedDocumentContent.Pdf(resolved.localPath, info)
                     }
                     DocumentFormat.DOCX, DocumentFormat.ODT, DocumentFormat.RTF -> {
-                        LoadedDocumentContent.RichText(app.engine.loadWord(resolved.localPath))
+                        LoadedDocumentContent.PrintDoc(app.engine.loadWordPrint(resolved.localPath))
                     }
                     DocumentFormat.MD -> {
                         LoadedDocumentContent.RichText(app.engine.loadMarkdown(resolved.localPath))
@@ -179,18 +188,21 @@ class ViewerActivity : ComponentActivity() {
 
                 val rawMeta = when (readyContent) {
                     is LoadedDocumentContent.Pdf -> readyContent.info.metadata
+                    is LoadedDocumentContent.PrintDoc -> readyContent.doc.metadata
                     is LoadedDocumentContent.RichText -> readyContent.doc.metadata
                     is LoadedDocumentContent.Sheet -> readyContent.handle.metadata()
                     is LoadedDocumentContent.Slides -> readyContent.presentation.metadata
                     is LoadedDocumentContent.PlainCode -> readyContent.handle.metadata()
                 }
                 val finalMeta = rawMeta.copy(fileName = resolved.displayName)
+                val savedPos = app.repository.getSavedPosition(resolved.uriString)
 
                 app.repository.recordOpenedDocument(resolved, finalMeta)
                 uiState = ViewerUiState.Ready(
                     localPath = resolved.localPath,
                     metadata = finalMeta,
                     content = readyContent,
+                    initialPosition = savedPos,
                 )
             } catch (e: OpisException.PasswordRequired) {
                 uiState = ViewerUiState.PasswordPrompt(
@@ -216,11 +228,13 @@ class ViewerActivity : ComponentActivity() {
             try {
                 val (unlockedPath, info) = app.engine.unlockPdf(resolved.localPath, password)
                 val finalMeta = info.metadata.copy(fileName = resolved.displayName)
+                val savedPos = app.repository.getSavedPosition(resolved.uriString)
                 app.repository.recordOpenedDocument(resolved, finalMeta)
                 uiState = ViewerUiState.Ready(
                     localPath = unlockedPath,
                     metadata = finalMeta,
                     content = LoadedDocumentContent.Pdf(unlockedPath, info, unlockedPassword = password),
+                    initialPosition = savedPos,
                 )
             } catch (_: OpisException.InvalidPassword) {
                 uiState = ViewerUiState.PasswordPrompt(
@@ -299,5 +313,15 @@ class ViewerActivity : ComponentActivity() {
             }
         }
         printManager.print(jobName, adapter, PrintAttributes.Builder().build())
+    }
+
+    private fun applyImmersiveSystemBars(immersive: Boolean) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (immersive) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
     }
 }

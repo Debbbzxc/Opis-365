@@ -141,6 +141,22 @@ pub struct WordDocument {
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
+pub struct PrintDocument {
+    pub metadata: DocumentMetadata,
+    pub html_body: String,
+    pub page_width_pt: f32,
+    pub page_height_pt: f32,
+    pub margin_top_pt: f32,
+    pub margin_right_pt: f32,
+    pub margin_bottom_pt: f32,
+    pub margin_left_pt: f32,
+    pub header_html: Option<String>,
+    pub footer_html: Option<String>,
+    pub outline: Vec<OutlineItem>,
+    pub image_cache_dir: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
 pub struct SlideModel {
     pub index: u32,
     pub title: Option<String>,

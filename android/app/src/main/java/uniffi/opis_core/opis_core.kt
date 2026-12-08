@@ -752,6 +752,8 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -810,6 +812,8 @@ internal interface UniffiLib : Library {
     fun uniffi_opis_core_fn_func_parse_presentation(`path`: RustBuffer.ByValue,`imageCacheDir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_opis_core_fn_func_parse_word_document(`path`: RustBuffer.ByValue,`imageCacheDir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_opis_core_fn_func_parse_word_print_document(`path`: RustBuffer.ByValue,`imageCacheDir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_opis_core_fn_func_search_pdf_text(`path`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`maxHits`: Int,`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -943,6 +947,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_opis_core_checksum_func_parse_word_document(
     ): Short
+    fun uniffi_opis_core_checksum_func_parse_word_print_document(
+    ): Short
     fun uniffi_opis_core_checksum_func_search_pdf_text(
     ): Short
     fun uniffi_opis_core_checksum_func_unlock_pdf_to_path(
@@ -1002,6 +1008,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_opis_core_checksum_func_parse_word_document() != 33698.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_opis_core_checksum_func_parse_word_print_document() != 65153.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_opis_core_checksum_func_search_pdf_text() != 21466.toShort()) {
@@ -1147,6 +1156,29 @@ public object FfiConverterULong: FfiConverter<ULong, Long> {
 
     override fun write(value: ULong, buf: ByteBuffer) {
         buf.putLong(value.toLong())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterFloat: FfiConverter<Float, Float> {
+    override fun lift(value: Float): Float {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Float {
+        return buf.getFloat()
+    }
+
+    override fun lower(value: Float): Float {
+        return value
+    }
+
+    override fun allocationSize(value: Float) = 4UL
+
+    override fun write(value: Float, buf: ByteBuffer) {
+        buf.putFloat(value)
     }
 }
 
@@ -2052,6 +2084,78 @@ public object FfiConverterTypePresentationDocument: FfiConverterRustBuffer<Prese
     override fun write(value: PresentationDocument, buf: ByteBuffer) {
             FfiConverterTypeDocumentMetadata.write(value.`metadata`, buf)
             FfiConverterSequenceTypeSlideModel.write(value.`slides`, buf)
+    }
+}
+
+
+
+data class PrintDocument (
+    var `metadata`: DocumentMetadata, 
+    var `htmlBody`: kotlin.String, 
+    var `pageWidthPt`: kotlin.Float, 
+    var `pageHeightPt`: kotlin.Float, 
+    var `marginTopPt`: kotlin.Float, 
+    var `marginRightPt`: kotlin.Float, 
+    var `marginBottomPt`: kotlin.Float, 
+    var `marginLeftPt`: kotlin.Float, 
+    var `headerHtml`: kotlin.String?, 
+    var `footerHtml`: kotlin.String?, 
+    var `outline`: List<OutlineItem>, 
+    var `imageCacheDir`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePrintDocument: FfiConverterRustBuffer<PrintDocument> {
+    override fun read(buf: ByteBuffer): PrintDocument {
+        return PrintDocument(
+            FfiConverterTypeDocumentMetadata.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeOutlineItem.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PrintDocument) = (
+            FfiConverterTypeDocumentMetadata.allocationSize(value.`metadata`) +
+            FfiConverterString.allocationSize(value.`htmlBody`) +
+            FfiConverterFloat.allocationSize(value.`pageWidthPt`) +
+            FfiConverterFloat.allocationSize(value.`pageHeightPt`) +
+            FfiConverterFloat.allocationSize(value.`marginTopPt`) +
+            FfiConverterFloat.allocationSize(value.`marginRightPt`) +
+            FfiConverterFloat.allocationSize(value.`marginBottomPt`) +
+            FfiConverterFloat.allocationSize(value.`marginLeftPt`) +
+            FfiConverterOptionalString.allocationSize(value.`headerHtml`) +
+            FfiConverterOptionalString.allocationSize(value.`footerHtml`) +
+            FfiConverterSequenceTypeOutlineItem.allocationSize(value.`outline`) +
+            FfiConverterString.allocationSize(value.`imageCacheDir`)
+    )
+
+    override fun write(value: PrintDocument, buf: ByteBuffer) {
+            FfiConverterTypeDocumentMetadata.write(value.`metadata`, buf)
+            FfiConverterString.write(value.`htmlBody`, buf)
+            FfiConverterFloat.write(value.`pageWidthPt`, buf)
+            FfiConverterFloat.write(value.`pageHeightPt`, buf)
+            FfiConverterFloat.write(value.`marginTopPt`, buf)
+            FfiConverterFloat.write(value.`marginRightPt`, buf)
+            FfiConverterFloat.write(value.`marginBottomPt`, buf)
+            FfiConverterFloat.write(value.`marginLeftPt`, buf)
+            FfiConverterOptionalString.write(value.`headerHtml`, buf)
+            FfiConverterOptionalString.write(value.`footerHtml`, buf)
+            FfiConverterSequenceTypeOutlineItem.write(value.`outline`, buf)
+            FfiConverterString.write(value.`imageCacheDir`, buf)
     }
 }
 
@@ -3492,6 +3596,16 @@ public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<Li
             return FfiConverterTypeWordDocument.lift(
     uniffiRustCallWithError(OpisException) { _status ->
     UniffiLib.INSTANCE.uniffi_opis_core_fn_func_parse_word_document(
+        FfiConverterString.lower(`path`),FfiConverterString.lower(`imageCacheDir`),_status)
+}
+    )
+    }
+    
+
+    @Throws(OpisException::class) fun `parseWordPrintDocument`(`path`: kotlin.String, `imageCacheDir`: kotlin.String): PrintDocument {
+            return FfiConverterTypePrintDocument.lift(
+    uniffiRustCallWithError(OpisException) { _status ->
+    UniffiLib.INSTANCE.uniffi_opis_core_fn_func_parse_word_print_document(
         FfiConverterString.lower(`path`),FfiConverterString.lower(`imageCacheDir`),_status)
 }
     )

@@ -36,6 +36,14 @@ pub fn parse_word_document(
 }
 
 #[uniffi::export]
+pub fn parse_word_print_document(
+    path: String,
+    image_cache_dir: String,
+) -> Result<PrintDocument, OpisError> {
+    word::parse_word_print_document_impl(&path, &image_cache_dir)
+}
+
+#[uniffi::export]
 pub fn parse_markdown_document(path: String) -> Result<WordDocument, OpisError> {
     text::parse_markdown_document_impl(&path)
 }

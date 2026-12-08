@@ -2,6 +2,7 @@ package com.opis365.viewer.ui.viewer
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +51,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.opis365.viewer.data.SavedReadingPosition
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uniffi.opis_core.DocBlock
 import uniffi.opis_core.TextRun
@@ -63,12 +66,30 @@ fun RichDocumentViewer(
     fontScale: Float,
     searchQuery: String,
     activeMatchBlockIndex: Int?,
+    initialPosition: SavedReadingPosition,
     showOutlineSheet: Boolean,
     onDismissOutline: () -> Unit,
+    onPositionChanged: (SavedReadingPosition) -> Unit,
+    onToggleImmersive: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val listState = rememberLazyListState()
+    val safeStartIdx = initialPosition.pageOrRow.coerceIn(0, (document.blocks.size - 1).coerceAtLeast(0))
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = safeStartIdx,
+        initialFirstVisibleItemScrollOffset = initialPosition.scrollOffset.coerceAtLeast(0),
+    )
     val scope = rememberCoroutineScope()
+    val zoomState = rememberZoomState(minScale = 1f, maxScale = 4f, doubleTapScale = 2.1f)
+
+    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        delay(250)
+        onPositionChanged(
+            SavedReadingPosition(
+                pageOrRow = listState.firstVisibleItemIndex,
+                scrollOffset = listState.firstVisibleItemScrollOffset,
+            ),
+        )
+    }
 
     LaunchedEffect(activeMatchBlockIndex) {
         val target = activeMatchBlockIndex ?: return@LaunchedEffect
@@ -77,27 +98,37 @@ fun RichDocumentViewer(
         }
     }
 
-    SelectionContainer {
-        Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 720.dp),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 104.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+    ZoomableContainer(
+        zoomState = zoomState,
+        modifier = modifier.fillMaxSize(),
+        onSingleTap = onToggleImmersive,
+        onVerticalBoundaryPan = { residualY ->
+            scope.launch { listState.scrollBy(-residualY) }
+        },
+    ) {
+        SelectionContainer {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                itemsIndexed(document.blocks) { index, block ->
-                    val isFocused = activeMatchBlockIndex == index
-                    RenderDocBlock(
-                        block = block,
-                        fontScale = fontScale,
-                        searchQuery = searchQuery,
-                        isFocusedMatch = isFocused,
-                    )
+                LazyColumn(
+                    state = listState,
+                    userScrollEnabled = !zoomState.isZoomed,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 720.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    itemsIndexed(document.blocks) { index, block ->
+                        val isFocused = activeMatchBlockIndex == index
+                        RenderDocBlock(
+                            block = block,
+                            fontScale = fontScale,
+                            searchQuery = searchQuery,
+                            isFocusedMatch = isFocused,
+                        )
+                    }
                 }
             }
         }

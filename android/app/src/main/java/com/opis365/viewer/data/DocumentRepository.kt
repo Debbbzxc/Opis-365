@@ -14,6 +14,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -35,6 +36,7 @@ class DocumentRepository(private val context: Context) {
         val INVERT_PDF_DARK = booleanPreferencesKey("invert_pdf_dark")
         val FONT_SCALE = floatPreferencesKey("font_scale")
         val WRAP_CODE = booleanPreferencesKey("wrap_code_lines")
+        val DEBUG_SAMPLES_SEEDED = booleanPreferencesKey("debug_samples_seeded_v1")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.opisDataStore.data.map { prefs ->
@@ -200,10 +202,77 @@ class DocumentRepository(private val context: Context) {
                 lastOpenedMillis = System.currentTimeMillis(),
                 isPinned = existing?.isPinned ?: false,
                 cachedFallbackPath = permanentFallback ?: existing?.cachedFallbackPath,
+                lastPageOrRow = existing?.lastPageOrRow ?: 0,
+                lastScrollOffset = existing?.lastScrollOffset ?: 0,
+                lastSheetIndex = existing?.lastSheetIndex ?: 0,
             )
             current.add(0, entry)
             val trimmed = current.take(40)
             prefs[Keys.RECENTS] = json.encodeToString(trimmed)
+        }
+    }
+
+    suspend fun getSavedPosition(uriString: String): SavedReadingPosition {
+        val recents = recentDocumentsFlow.first()
+        val match = recents.find { it.uriString == uriString } ?: return SavedReadingPosition()
+        return SavedReadingPosition(
+            pageOrRow = match.lastPageOrRow.coerceAtLeast(0),
+            scrollOffset = match.lastScrollOffset.coerceAtLeast(0),
+            sheetIndex = match.lastSheetIndex.coerceAtLeast(0),
+        )
+    }
+
+    suspend fun saveReadingPosition(uriString: String, position: SavedReadingPosition) {
+        context.opisDataStore.edit { prefs ->
+            val current = prefs[Keys.RECENTS]?.let {
+                runCatching { json.decodeFromString<List<RecentDocument>>(it) }.getOrNull()
+            }.orEmpty()
+            var changed = false
+            val updated = current.map { doc ->
+                if (doc.uriString == uriString) {
+                    if (doc.lastPageOrRow != position.pageOrRow ||
+                        doc.lastScrollOffset != position.scrollOffset ||
+                        doc.lastSheetIndex != position.sheetIndex
+                    ) {
+                        changed = true
+                        doc.copy(
+                            lastPageOrRow = position.pageOrRow,
+                            lastScrollOffset = position.scrollOffset,
+                            lastSheetIndex = position.sheetIndex,
+                        )
+                    } else {
+                        doc
+                    }
+                } else {
+                    doc
+                }
+            }
+            if (changed) {
+                prefs[Keys.RECENTS] = json.encodeToString(updated)
+            }
+        }
+    }
+
+    suspend fun hasSeededDebugSamples(): Boolean {
+        return context.opisDataStore.data.first()[Keys.DEBUG_SAMPLES_SEEDED] ?: false
+    }
+
+    suspend fun seedDebugDocuments(entries: List<RecentDocument>) {
+        if (entries.isEmpty()) return
+        context.opisDataStore.edit { prefs ->
+            val current = prefs[Keys.RECENTS]?.let {
+                runCatching { json.decodeFromString<List<RecentDocument>>(it) }.getOrNull()
+            }.orEmpty().toMutableList()
+
+            val existingUris = current.mapTo(mutableSetOf()) { it.uriString }
+            for (entry in entries) {
+                if (entry.uriString !in existingUris) {
+                    current.add(entry)
+                    existingUris += entry.uriString
+                }
+            }
+            prefs[Keys.RECENTS] = json.encodeToString(current.take(40))
+            prefs[Keys.DEBUG_SAMPLES_SEEDED] = true
         }
     }
 
