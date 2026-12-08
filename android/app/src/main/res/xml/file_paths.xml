@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="opened_docs" path="opened_docs/" />
+    <cache-path name="unlocked_pdfs" path="unlocked_pdfs/" />
+</paths>

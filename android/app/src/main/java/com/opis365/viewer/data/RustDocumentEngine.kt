@@ -1,0 +1,108 @@
+package com.opis365.viewer.data
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import uniffi.opis_core.DocumentFormat
+import uniffi.opis_core.DocumentMetadata
+import uniffi.opis_core.PdfInfo
+import uniffi.opis_core.PdfSearchHit
+import uniffi.opis_core.PresentationDocument
+import uniffi.opis_core.RowChunk
+import uniffi.opis_core.SheetSearchHit
+import uniffi.opis_core.SpreadsheetHandle
+import uniffi.opis_core.TextHandle
+import uniffi.opis_core.TextLineChunk
+import uniffi.opis_core.TextSearchHit
+import uniffi.opis_core.WordDocument
+import uniffi.opis_core.detectFormat
+import uniffi.opis_core.inspectMetadata
+import uniffi.opis_core.inspectPdf
+import uniffi.opis_core.openSpreadsheet
+import uniffi.opis_core.openTextDocument
+import uniffi.opis_core.parseMarkdownDocument
+import uniffi.opis_core.parsePresentation
+import uniffi.opis_core.parseWordDocument
+import uniffi.opis_core.searchPdfText
+import uniffi.opis_core.unlockPdfToPath
+import java.io.File
+
+class RustDocumentEngine(private val context: Context) {
+
+    private fun imageCacheDirFor(path: String): String {
+        val dir = File(context.cacheDir, "doc_media/${path.hashCode().toUInt()}")
+        dir.mkdirs()
+        return dir.absolutePath
+    }
+
+    suspend fun detect(path: String, mimeHint: String?): DocumentFormat = withContext(Dispatchers.IO) {
+        detectFormat(path, mimeHint)
+    }
+
+    suspend fun inspectMeta(path: String, mimeHint: String?): DocumentMetadata = withContext(Dispatchers.IO) {
+        inspectMetadata(path, mimeHint)
+    }
+
+    suspend fun loadPdfInfo(path: String): PdfInfo = withContext(Dispatchers.IO) {
+        inspectPdf(path)
+    }
+
+    suspend fun unlockPdf(inputPath: String, password: String): Pair<String, PdfInfo> = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "unlocked_pdfs").apply { mkdirs() }
+        val out = File(dir, "${System.currentTimeMillis()}_${File(inputPath).name}")
+        val info = unlockPdfToPath(inputPath, password, out.absolutePath)
+        out.absolutePath to info
+    }
+
+    suspend fun searchPdf(path: String, query: String, password: String? = null): List<PdfSearchHit> =
+        withContext(Dispatchers.IO) {
+            searchPdfText(path, query, 100u, password)
+        }
+
+    suspend fun loadWord(path: String): WordDocument = withContext(Dispatchers.IO) {
+        parseWordDocument(path, imageCacheDirFor(path))
+    }
+
+    suspend fun loadMarkdown(path: String): WordDocument = withContext(Dispatchers.IO) {
+        parseMarkdownDocument(path)
+    }
+
+    suspend fun loadPresentation(path: String): PresentationDocument = withContext(Dispatchers.IO) {
+        parsePresentation(path, imageCacheDirFor(path))
+    }
+
+    suspend fun openSheetHandle(path: String): SpreadsheetHandle = withContext(Dispatchers.IO) {
+        openSpreadsheet(path)
+    }
+
+    suspend fun fetchSheetRows(
+        handle: SpreadsheetHandle,
+        sheetIndex: Int,
+        startRow: Long,
+        limit: Int,
+    ): RowChunk = withContext(Dispatchers.IO) {
+        handle.getRows(sheetIndex.toUInt(), startRow.toULong(), limit.toUInt())
+    }
+
+    suspend fun searchSheet(handle: SpreadsheetHandle, query: String): List<SheetSearchHit> =
+        withContext(Dispatchers.IO) {
+            handle.search(query, 150u)
+        }
+
+    suspend fun openTextHandle(path: String): TextHandle = withContext(Dispatchers.IO) {
+        openTextDocument(path)
+    }
+
+    suspend fun fetchTextLines(
+        handle: TextHandle,
+        startLine: Long,
+        limit: Int,
+    ): TextLineChunk = withContext(Dispatchers.IO) {
+        handle.getLines(startLine.toULong(), limit.toUInt())
+    }
+
+    suspend fun searchText(handle: TextHandle, query: String): List<TextSearchHit> =
+        withContext(Dispatchers.IO) {
+            handle.search(query, 150u)
+        }
+}
