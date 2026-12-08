@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 64" width="216" height="64" role="img" aria-label="Get it on Obtainium">
+  <rect x="1" y="1" width="214" height="62" rx="12" fill="#141311" stroke="#444038" stroke-width="1.5" />
+  <g transform="translate(18, 14)">
+    <rect x="2" y="2" width="32" height="32" rx="9" fill="#5B21B6" stroke="#A78BFA" stroke-width="1.5" />
+    <path d="M18 9v13m0 0-5.2-5.2M18 22l5.2-5.2M10.5 26.5h15" fill="none" stroke="#FAF8F4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  <text x="68" y="25" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="10.5" font-weight="600" letter-spacing="1.2" fill="#BEB7AA">GET IT ON</text>
+  <text x="68" y="46" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="21" font-weight="700" letter-spacing="-0.3" fill="#FAF8F4">Obtainium</text>
+</svg>

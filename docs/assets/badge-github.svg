@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 64" width="216" height="64" role="img" aria-label="Get it on GitHub">
+  <rect x="1" y="1" width="214" height="62" rx="12" fill="#141311" stroke="#444038" stroke-width="1.5" />
+  <g transform="translate(18, 14)">
+    <path fill="#FAF8F4" fill-rule="evenodd" clip-rule="evenodd" d="M18 2C9.16 2 2 9.16 2 18c0 7.08 4.58 13.06 10.94 15.18.8.15 1.09-.35 1.09-.77 0-.38-.01-1.39-.02-2.73-4.45.97-5.39-2.14-5.39-2.14-.73-1.85-1.78-2.34-1.78-2.34-1.45-.99.11-.97.11-.97 1.61.11 2.45 1.65 2.45 1.65 1.43 2.45 3.75 1.74 4.66 1.33.14-1.03.56-1.74 1.02-2.14-3.55-.4-7.29-1.78-7.29-7.91 0-1.75.63-3.18 1.65-4.3-.17-.4-.72-2.03.16-4.24 0 0 1.35-.43 4.4 1.64A15.3 15.3 0 0 1 18 9.7c1.36.01 2.73.18 4.01.54 3.05-2.07 4.4-1.64 4.4-1.64.88 2.21.33 3.84.16 4.24 1.03 1.12 1.65 2.55 1.65 4.3 0 6.15-3.75 7.5-7.31 7.9.57.49 1.09 1.47 1.09 2.96 0 2.14-.02 3.86-.02 4.39 0 .43.29.93 1.1.77C29.42 31.05 34 25.07 34 18c0-8.84-7.16-16-16-16Z" />
+  </g>
+  <text x="68" y="25" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="10.5" font-weight="600" letter-spacing="1.2" fill="#BEB7AA">GET IT ON</text>
+  <text x="68" y="46" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="21" font-weight="700" letter-spacing="-0.3" fill="#FAF8F4">GitHub</text>
+</svg>
