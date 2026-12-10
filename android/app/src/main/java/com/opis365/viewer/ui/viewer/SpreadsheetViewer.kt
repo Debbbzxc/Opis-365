@@ -3,6 +3,7 @@ package com.opis365.viewer.ui.viewer
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,10 +45,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -56,12 +62,23 @@ import com.opis365.viewer.data.RustDocumentEngine
 import com.opis365.viewer.data.SavedReadingPosition
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import uniffi.opis_core.CellAlign
+import uniffi.opis_core.CellStyle
+import uniffi.opis_core.CellVAlign
+import uniffi.opis_core.SheetLayoutInfo
 import uniffi.opis_core.SheetMeta
 import uniffi.opis_core.SheetSearchHit
 import uniffi.opis_core.SpreadsheetHandle
+import uniffi.opis_core.StyledCell
+import uniffi.opis_core.StyledRow
 import kotlin.math.max
 
 private const val PAGE_CHUNK_SIZE = 120
+private val RawSheetCanvasBg = Color(0xFFFFFFFF)
+private val RawSheetInk = Color(0xFF111111)
+private val RawGridline = Color(0xFFE2E8F0)
+private val SearchHitFill = Color(0xFFFEF08A)
+private val SearchHitBorder = Color(0xFFD97706)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,7 +99,8 @@ fun SpreadsheetViewer(
     val totalRows = currentMeta?.rowCount?.toInt() ?: 0
     val colCount = (currentMeta?.columnCount?.toInt() ?: 0).coerceAtLeast(1)
 
-    val rowCache = remember(handle, selectedSheet) { mutableStateMapOf<Int, List<String>>() }
+    var layoutInfo by remember(handle, selectedSheet) { mutableStateOf<SheetLayoutInfo?>(null) }
+    val rowCache = remember(handle, selectedSheet) { mutableStateMapOf<Int, StyledRow>() }
     val colWidthBaseDp = remember(handle, selectedSheet) { mutableStateMapOf<Int, Float>() }
     val requestedChunks = remember(handle, selectedSheet) { mutableSetOf<Int>() }
     val hScroll = rememberScrollState()
@@ -95,10 +113,13 @@ fun SpreadsheetViewer(
 
     var inspectedCell by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
 
-    fun updateAutoFitWidths(rows: List<List<String>>) {
+    fun updateAutoFitWidths(rows: List<StyledRow>, explicitWidths: List<Float>?) {
         for (row in rows) {
-            row.forEachIndexed { colIdx, text ->
-                val needed = (text.length.coerceAtMost(32) * 8.2f + 24f).coerceIn(76f, 260f)
+            row.cells.forEachIndexed { colIdx, cell ->
+                if (cell.colSpan > 1u || cell.mergedHidden) return@forEachIndexed
+                val explicit = explicitWidths?.getOrNull(colIdx) ?: 0f
+                if (explicit > 0f) return@forEachIndexed
+                val needed = (cell.text.length.coerceAtMost(32) * 8.2f + 24f).coerceIn(76f, 260f)
                 val existing = colWidthBaseDp[colIdx] ?: 76f
                 if (needed > existing) {
                     colWidthBaseDp[colIdx] = needed
@@ -108,14 +129,19 @@ fun SpreadsheetViewer(
     }
 
     fun colWidth(colIdx: Int): Dp {
-        val base = colWidthBaseDp[colIdx] ?: 112f
+        val explicit = layoutInfo?.columnWidthsDp?.getOrNull(colIdx) ?: 0f
+        val base = if (explicit > 0f) explicit else (colWidthBaseDp[colIdx] ?: 112f)
         return (base * fontScale * zoomState.scale).dp
     }
 
-    val rowHeightDp = (38f * fontScale * zoomState.scale).coerceIn(28f, 92f).dp
+    fun rowHeightFor(rowIdx: Int): Dp {
+        val rowPt = rowCache[rowIdx]?.heightPt ?: layoutInfo?.defaultRowHeightPt ?: 20f
+        val baseDp = (rowPt * 1.45f).coerceIn(26f, 160f)
+        return (baseDp * fontScale * zoomState.scale).coerceIn(24f, 240f).dp
+    }
+
     val headerRowHeightDp = (34f * fontScale * zoomState.scale).coerceIn(26f, 80f).dp
     val rowIndexWidthDp = (54f * zoomState.scale).coerceIn(38f, 96f).dp
-    val cellFontSp = (13f * fontScale * zoomState.scale).sp
     val labelFontSp = (12f * zoomState.scale).sp
 
     fun ensureChunkLoaded(rowIndex: Int) {
@@ -124,9 +150,9 @@ fun SpreadsheetViewer(
         requestedChunks += chunkStart
         scope.launch {
             runCatching {
-                engine.fetchSheetRows(handle, selectedSheet, chunkStart.toLong(), PAGE_CHUNK_SIZE)
+                engine.fetchStyledSheetRows(handle, selectedSheet, chunkStart.toLong(), PAGE_CHUNK_SIZE)
             }.onSuccess { chunk ->
-                updateAutoFitWidths(chunk.rows)
+                updateAutoFitWidths(chunk.rows, layoutInfo?.columnWidthsDp)
                 chunk.rows.forEachIndexed { offset, row ->
                     rowCache[chunkStart + offset] = row
                 }
@@ -135,6 +161,16 @@ fun SpreadsheetViewer(
     }
 
     LaunchedEffect(selectedSheet, totalRows) {
+        runCatching {
+            engine.fetchSheetLayout(handle, selectedSheet)
+        }.onSuccess { info ->
+            layoutInfo = info
+            info.columnWidthsDp.forEachIndexed { idx, w ->
+                if (w > 0f) {
+                    colWidthBaseDp[idx] = w
+                }
+            }
+        }
         if (totalRows > 0) {
             ensureChunkLoaded(0)
         }
@@ -151,6 +187,8 @@ fun SpreadsheetViewer(
         )
     }
 
+    val frozenCount = (layoutInfo?.frozenRows?.toInt() ?: 0).coerceIn(0, totalRows.coerceAtMost(8))
+
     LaunchedEffect(activeSearchHit) {
         val hit = activeSearchHit ?: return@LaunchedEffect
         val targetSheet = hit.sheetIndex.toInt()
@@ -159,7 +197,7 @@ fun SpreadsheetViewer(
             val maxRow = (sheetMetas[targetSheet].rowCount.toInt() - 1).coerceAtLeast(0)
             val targetRow = hit.row.toInt().coerceIn(0, maxRow)
             ensureChunkLoaded(targetRow)
-            val scrollItem = max(0, targetRow - 1)
+            val scrollItem = max(0, targetRow - frozenCount - 1)
             listState.animateScrollToItem(scrollItem)
         }
     }
@@ -203,7 +241,11 @@ fun SpreadsheetViewer(
                 onSingleTap = onToggleImmersive,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(RawSheetCanvasBg),
+                ) {
                     // Sticky Column Header (A, B, C...)
                     Row(
                         modifier = Modifier
@@ -236,153 +278,68 @@ fun SpreadsheetViewer(
                                         text = columnLabel(c),
                                         style = MaterialTheme.typography.labelMedium.copy(fontSize = labelFontSp),
                                         fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
                             }
                         }
                     }
 
-                    // Frozen Header Row (Row 0)
-                    val frozenHeaderCells = rowCache[0]
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceContainer),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(rowIndexWidthDp)
-                                .height(rowHeightDp)
-                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "1",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = labelFontSp),
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                    // Frozen pane rows (only rendered if sheet defines frozen rows)
+                    if (frozenCount > 0) {
+                        for (r in 0 until frozenCount) {
+                            SpreadsheetRowItem(
+                                rowIdx = r,
+                                row = rowCache[r],
+                                colCount = colCount,
+                                colWidth = ::colWidth,
+                                rowHeightDp = rowHeightFor(r),
+                                rowIndexWidthDp = rowIndexWidthDp,
+                                labelFontSp = labelFontSp,
+                                styles = layoutInfo?.styles.orEmpty(),
+                                selectedSheet = selectedSheet,
+                                activeSearchHit = activeSearchHit,
+                                hScroll = hScroll,
+                                fontScale = fontScale,
+                                zoomScale = zoomState.scale,
+                                isFrozen = true,
+                                onCellClick = { col, text -> inspectedCell = Triple(r, col, text) },
                             )
                         }
-                        Row(modifier = Modifier.horizontalScroll(hScroll)) {
-                            for (c in 0 until colCount) {
-                                val text = frozenHeaderCells?.getOrNull(c).orEmpty()
-                                val isHit = activeSearchHit != null &&
-                                    activeSearchHit.sheetIndex.toInt() == selectedSheet &&
-                                    activeSearchHit.row.toInt() == 0 &&
-                                    activeSearchHit.column.toInt() == c
-
-                                Box(
-                                    modifier = Modifier
-                                        .width(colWidth(c))
-                                        .height(rowHeightDp)
-                                        .background(
-                                            if (isHit) {
-                                                MaterialTheme.colorScheme.secondaryContainer
-                                            } else {
-                                                Color.Transparent
-                                            },
-                                        )
-                                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
-                                        .clickable(enabled = text.isNotEmpty()) {
-                                            inspectedCell = Triple(0, c, text)
-                                        }
-                                        .padding(horizontal = 8.dp),
-                                    contentAlignment = Alignment.CenterStart,
-                                ) {
-                                    Text(
-                                        text = text,
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontSize = cellFontSp,
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
+                        HorizontalDivider(thickness = 1.5.dp, color = Color(0xFF94A3B8))
                     }
-                    HorizontalDivider(thickness = 1.5.dp, color = MaterialTheme.colorScheme.outline)
 
-                    val bodyRowCount = (totalRows - 1).coerceAtLeast(0)
+                    val bodyRowCount = (totalRows - frozenCount).coerceAtLeast(0)
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(RawSheetCanvasBg),
                         contentPadding = PaddingValues(bottom = 96.dp),
                     ) {
-                        items(count = bodyRowCount, key = { it + 1 }) { offset ->
-                            val rowIdx = offset + 1
+                        items(count = bodyRowCount, key = { it + frozenCount }) { offset ->
+                            val rowIdx = offset + frozenCount
                             ensureChunkLoaded(rowIdx)
                             if (rowIdx + 40 < totalRows) {
                                 ensureChunkLoaded(rowIdx + 40)
                             }
-                            val cells = rowCache[rowIdx]
-                            val rowBg = if (rowIdx % 2 == 1) {
-                                MaterialTheme.colorScheme.surfaceContainerLowest
-                            } else {
-                                Color.Transparent
-                            }
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(rowBg),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(rowIndexWidthDp)
-                                        .height(rowHeightDp)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = "${rowIdx + 1}",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = labelFontSp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Row(modifier = Modifier.horizontalScroll(hScroll)) {
-                                    for (c in 0 until colCount) {
-                                        val text = cells?.getOrNull(c).orEmpty()
-                                        val isHit = activeSearchHit != null &&
-                                            activeSearchHit.sheetIndex.toInt() == selectedSheet &&
-                                            activeSearchHit.row.toInt() == rowIdx &&
-                                            activeSearchHit.column.toInt() == c
-
-                                        Box(
-                                            modifier = Modifier
-                                                .width(colWidth(c))
-                                                .height(rowHeightDp)
-                                                .background(
-                                                    if (isHit) {
-                                                        MaterialTheme.colorScheme.secondaryContainer
-                                                    } else {
-                                                        Color.Transparent
-                                                    },
-                                                )
-                                                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-                                                .clickable(enabled = text.isNotEmpty()) {
-                                                    inspectedCell = Triple(rowIdx, c, text)
-                                                }
-                                                .padding(horizontal = 8.dp),
-                                            contentAlignment = Alignment.CenterStart,
-                                        ) {
-                                            Text(
-                                                text = text,
-                                                style = MaterialTheme.typography.bodyMedium.copy(
-                                                    fontSize = cellFontSp,
-                                                    fontWeight = if (isHit) FontWeight.SemiBold else FontWeight.Normal,
-                                                    fontFamily = if (text.toDoubleOrNull() != null) FontFamily.Monospace else FontFamily.SansSerif,
-                                                ),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            SpreadsheetRowItem(
+                                rowIdx = rowIdx,
+                                row = rowCache[rowIdx],
+                                colCount = colCount,
+                                colWidth = ::colWidth,
+                                rowHeightDp = rowHeightFor(rowIdx),
+                                rowIndexWidthDp = rowIndexWidthDp,
+                                labelFontSp = labelFontSp,
+                                styles = layoutInfo?.styles.orEmpty(),
+                                selectedSheet = selectedSheet,
+                                activeSearchHit = activeSearchHit,
+                                hScroll = hScroll,
+                                fontScale = fontScale,
+                                zoomScale = zoomState.scale,
+                                isFrozen = false,
+                                onCellClick = { col, text -> inspectedCell = Triple(rowIdx, col, text) },
+                            )
                         }
                     }
                 }
@@ -427,6 +384,216 @@ fun SpreadsheetViewer(
                     Text("Copy value")
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SpreadsheetRowItem(
+    rowIdx: Int,
+    row: StyledRow?,
+    colCount: Int,
+    colWidth: (Int) -> Dp,
+    rowHeightDp: Dp,
+    rowIndexWidthDp: Dp,
+    labelFontSp: androidx.compose.ui.unit.TextUnit,
+    styles: List<CellStyle>,
+    selectedSheet: Int,
+    activeSearchHit: SheetSearchHit?,
+    hScroll: ScrollState,
+    fontScale: Float,
+    zoomScale: Float,
+    isFrozen: Boolean,
+    onCellClick: (col: Int, text: String) -> Unit,
+) {
+    val cells = row?.cells
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(RawSheetCanvasBg),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(rowIndexWidthDp)
+                .height(rowHeightDp)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "${rowIdx + 1}",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = labelFontSp),
+                fontWeight = if (isFrozen) FontWeight.Bold else FontWeight.Normal,
+                color = if (isFrozen) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+        Row(modifier = Modifier.horizontalScroll(hScroll)) {
+            var c = 0
+            while (c < colCount) {
+                val cell = cells?.getOrNull(c)
+                val span = (cell?.colSpan?.toInt() ?: 1).coerceIn(1, colCount - c)
+                var totalWidth = 0.dp
+                for (sc in c until (c + span)) {
+                    totalWidth += colWidth(sc)
+                }
+                val style = cell?.styleId?.toInt()?.let { styles.getOrNull(it) }
+                val isHit = activeSearchHit != null &&
+                    activeSearchHit.sheetIndex.toInt() == selectedSheet &&
+                    activeSearchHit.row.toInt() == rowIdx &&
+                    activeSearchHit.column.toInt() in c until (c + span)
+
+                val colSnapshot = c
+                SpreadsheetCellBox(
+                    cell = cell,
+                    style = style,
+                    widthDp = totalWidth,
+                    heightDp = rowHeightDp,
+                    isHit = isHit,
+                    fontScale = fontScale,
+                    zoomScale = zoomScale,
+                    onClick = {
+                        val txt = cell?.text.orEmpty()
+                        if (txt.isNotEmpty()) {
+                            onCellClick(colSnapshot, txt)
+                        }
+                    },
+                )
+                c += span
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpreadsheetCellBox(
+    cell: StyledCell?,
+    style: CellStyle?,
+    widthDp: Dp,
+    heightDp: Dp,
+    isHit: Boolean,
+    fontScale: Float,
+    zoomScale: Float,
+    onClick: () -> Unit,
+) {
+    val text = cell?.text.orEmpty()
+    val mergedHidden = cell?.mergedHidden == true
+    val bgColor = when {
+        isHit -> SearchHitFill
+        else -> parseHexColorOrNull(style?.bgHex) ?: RawSheetCanvasBg
+    }
+    val fgColor = parseHexColorOrNull(style?.fgHex) ?: RawSheetInk
+
+    val topBorder = parseHexColorOrNull(style?.borderTop)
+    val rightBorder = parseHexColorOrNull(style?.borderRight)
+    val bottomBorder = parseHexColorOrNull(style?.borderBottom)
+    val leftBorder = parseHexColorOrNull(style?.borderLeft)
+
+    val boxAlignment = mapCellAlignment(style?.hAlign, style?.vAlign)
+    val textAlign = when (style?.hAlign) {
+        CellAlign.CENTER -> TextAlign.Center
+        CellAlign.RIGHT -> TextAlign.End
+        else -> TextAlign.Start
+    }
+    val basePt = style?.fontSizePt ?: 11f
+    val fontSizeSp = (basePt * 1.15f * fontScale * zoomScale).coerceIn(9f, 44f).sp
+
+    Box(
+        modifier = Modifier
+            .width(widthDp)
+            .height(heightDp)
+            .background(bgColor)
+            .drawBehind {
+                if (isHit) {
+                    val stroke = 2.dp.toPx()
+                    drawRect(
+                        color = SearchHitBorder,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
+                    )
+                } else {
+                    val w = size.width
+                    val h = size.height
+                    val defaultPx = 0.5.dp.toPx()
+                    val customPx = 1.1.dp.toPx()
+
+                    if (!mergedHidden) {
+                        drawLine(
+                            color = topBorder ?: RawGridline,
+                            start = Offset(0f, 0f),
+                            end = Offset(w, 0f),
+                            strokeWidth = if (topBorder != null) customPx else defaultPx,
+                        )
+                    }
+                    drawLine(
+                        color = rightBorder ?: RawGridline,
+                        start = Offset(w, 0f),
+                        end = Offset(w, h),
+                        strokeWidth = if (rightBorder != null) customPx else defaultPx,
+                    )
+                    drawLine(
+                        color = bottomBorder ?: RawGridline,
+                        start = Offset(0f, h),
+                        end = Offset(w, h),
+                        strokeWidth = if (bottomBorder != null) customPx else defaultPx,
+                    )
+                    drawLine(
+                        color = leftBorder ?: RawGridline,
+                        start = Offset(0f, 0f),
+                        end = Offset(0f, h),
+                        strokeWidth = if (leftBorder != null) customPx else defaultPx,
+                    )
+                }
+            }
+            .clickable(enabled = !mergedHidden && text.isNotEmpty(), onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        contentAlignment = boxAlignment,
+    ) {
+        if (!mergedHidden && text.isNotEmpty()) {
+            val isNumericLike = style == null && text.toDoubleOrNull() != null
+            Text(
+                text = text,
+                color = fgColor,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = fontSizeSp,
+                    fontWeight = if (style?.bold == true || isHit) FontWeight.Bold else FontWeight.Normal,
+                    fontStyle = if (style?.italic == true) FontStyle.Italic else FontStyle.Normal,
+                    textDecoration = if (style?.underline == true) TextDecoration.Underline else TextDecoration.None,
+                    textAlign = textAlign,
+                    fontFamily = if (isNumericLike) FontFamily.Monospace else FontFamily.SansSerif,
+                ),
+                maxLines = if (style?.wrapText == true) 4 else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private fun parseHexColorOrNull(hex: String?): Color? {
+    if (hex.isNullOrBlank()) return null
+    return runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
+}
+
+private fun mapCellAlignment(h: CellAlign?, v: CellVAlign?): Alignment {
+    val horiz = h ?: CellAlign.LEFT
+    val vert = v ?: CellVAlign.MIDDLE
+    return when (vert) {
+        CellVAlign.TOP -> when (horiz) {
+            CellAlign.LEFT -> Alignment.TopStart
+            CellAlign.CENTER -> Alignment.TopCenter
+            CellAlign.RIGHT -> Alignment.TopEnd
+        }
+        CellVAlign.MIDDLE -> when (horiz) {
+            CellAlign.LEFT -> Alignment.CenterStart
+            CellAlign.CENTER -> Alignment.Center
+            CellAlign.RIGHT -> Alignment.CenterEnd
+        }
+        CellVAlign.BOTTOM -> when (horiz) {
+            CellAlign.LEFT -> Alignment.BottomStart
+            CellAlign.CENTER -> Alignment.BottomCenter
+            CellAlign.RIGHT -> Alignment.BottomEnd
         }
     }
 }

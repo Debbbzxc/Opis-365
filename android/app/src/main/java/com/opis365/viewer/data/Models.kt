@@ -6,9 +6,8 @@ import uniffi.opis_core.DocumentFormat
 
 enum class ReadingTheme(val label: String) {
     SYSTEM("System"),
-    LIGHT("Paper"),
-    DARK("Ink"),
-    SEPIA("Sepia"),
+    LIGHT("Light"),
+    DARK("Dark"),
 }
 
 enum class HomeCategoryFilter(val label: String, val category: DocumentCategory?) {
@@ -50,6 +49,7 @@ data class SavedReadingPosition(
 
 val SUPPORTED_DOCUMENT_MIME_TYPES: Array<String> = arrayOf(
     "application/pdf",
+    "application/msword",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.oasis.opendocument.text",
     "application/rtf",
@@ -76,7 +76,7 @@ val SUPPORTED_DOCUMENT_MIME_TYPES: Array<String> = arrayOf(
 data class AppPreferences(
     val readingTheme: ReadingTheme = ReadingTheme.SYSTEM,
     val useDynamicColor: Boolean = false,
-    val invertPdfInDark: Boolean = true,
+    val invertPdfInDark: Boolean = false,
     val fontScale: Float = 1.0f,
     val wrapCodeLines: Boolean = false,
 )

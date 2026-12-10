@@ -38,12 +38,11 @@ fun Opis365Theme(
 
     val isDark = when (readingTheme) {
         ReadingTheme.DARK -> true
-        ReadingTheme.LIGHT, ReadingTheme.SEPIA -> false
+        ReadingTheme.LIGHT -> false
         ReadingTheme.SYSTEM -> systemDark
     }
 
     val colorScheme = when {
-        readingTheme == ReadingTheme.SEPIA -> SepiaReadingScheme
         useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }

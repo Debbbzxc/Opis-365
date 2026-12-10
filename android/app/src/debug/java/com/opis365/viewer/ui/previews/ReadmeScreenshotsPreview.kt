@@ -273,16 +273,20 @@ private fun samplePresentationDocument(): PresentationDocument {
                 ),
             ),
             notes = "Highlight zero-permission architecture and native arm64-v8a / x86_64 support.",
+            htmlCanvas = """<div class="s-el" style="left:48pt;top:36pt;width:864pt;height:72pt;"><p style="font-size:32pt;font-weight:700;color:#1C1B18;">Offline Document Engine</p></div><div class="s-el" style="left:48pt;top:128pt;width:864pt;height:360pt;"><p style="font-size:20pt;color:#2A5C82;">Rust + Jetpack Compose on Android</p></div>""",
+            backgroundCss = "#FFFFFF",
         ),
         SlideModel(
             index = 1u,
             title = "Reading Surfaces",
             blocks = listOf(
                 DocBlock.Paragraph(
-                    runs = listOf(plainRun("Paper, Ink, Sepia, and Material You Dynamic themes.")),
+                    runs = listOf(plainRun("System, Light, Dark, and Material You Dynamic themes.")),
                 ),
             ),
             notes = null,
+            htmlCanvas = """<div class="s-el" style="left:48pt;top:36pt;width:864pt;height:72pt;"><p style="font-size:32pt;font-weight:700;color:#1C1B18;">Reading Surfaces</p></div>""",
+            backgroundCss = "#FFFFFF",
         ),
         SlideModel(
             index = 2u,
@@ -293,6 +297,8 @@ private fun samplePresentationDocument(): PresentationDocument {
                 ),
             ),
             notes = null,
+            htmlCanvas = """<div class="s-el" style="left:48pt;top:36pt;width:864pt;height:72pt;"><p style="font-size:32pt;font-weight:700;color:#1C1B18;">Unified Zoom &amp; Search</p></div>""",
+            backgroundCss = "#FFFFFF",
         ),
         SlideModel(
             index = 3u,
@@ -303,11 +309,16 @@ private fun samplePresentationDocument(): PresentationDocument {
                 ),
             ),
             notes = null,
+            htmlCanvas = """<div class="s-el" style="left:48pt;top:36pt;width:864pt;height:72pt;"><p style="font-size:32pt;font-weight:700;color:#1C1B18;">System Integration</p></div>""",
+            backgroundCss = "#FFFFFF",
         ),
     )
     return PresentationDocument(
         metadata = metadata,
         slides = slides,
+        slideWidthPt = 960f,
+        slideHeightPt = 540f,
+        imageCacheDir = "",
     )
 }
 
@@ -351,11 +362,11 @@ fun HomeLibraryDarkPreview() {
 
 @Preview(showSystemUi = false, showBackground = true, widthDp = 412, heightDp = 892)
 @Composable
-fun RichDocumentSepiaPreview() {
+fun RichDocumentLightPreview() {
     val context = LocalContext.current
     val engine = remember { RustDocumentEngine(context) }
     val doc = remember { sampleWordDocument() }
-    Opis365Theme(readingTheme = ReadingTheme.SEPIA, useDynamicColor = false) {
+    Opis365Theme(readingTheme = ReadingTheme.LIGHT, useDynamicColor = false) {
         ViewerScreen(
             state = ViewerUiState.Ready(
                 localPath = "/cache/Architecture_Overview.md",
@@ -363,7 +374,7 @@ fun RichDocumentSepiaPreview() {
                 content = LoadedDocumentContent.RichText(doc),
                 initialPosition = SavedReadingPosition(),
             ),
-            preferences = AppPreferences(readingTheme = ReadingTheme.SEPIA, useDynamicColor = false),
+            preferences = AppPreferences(readingTheme = ReadingTheme.LIGHT, useDynamicColor = false),
             launchedExternally = false,
             isPinned = true,
             engine = engine,

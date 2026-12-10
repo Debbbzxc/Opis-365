@@ -754,6 +754,10 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -778,6 +782,10 @@ internal interface UniffiLib : Library {
     fun uniffi_opis_core_fn_free_spreadsheethandle(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_opis_core_fn_method_spreadsheethandle_get_rows(`ptr`: Pointer,`sheetIndex`: Int,`startRow`: Long,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_opis_core_fn_method_spreadsheethandle_get_sheet_layout(`ptr`: Pointer,`sheetIndex`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_opis_core_fn_method_spreadsheethandle_get_styled_rows(`ptr`: Pointer,`sheetIndex`: Int,`startRow`: Long,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_opis_core_fn_method_spreadsheethandle_metadata(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -955,6 +963,10 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_opis_core_checksum_method_spreadsheethandle_get_rows(
     ): Short
+    fun uniffi_opis_core_checksum_method_spreadsheethandle_get_sheet_layout(
+    ): Short
+    fun uniffi_opis_core_checksum_method_spreadsheethandle_get_styled_rows(
+    ): Short
     fun uniffi_opis_core_checksum_method_spreadsheethandle_metadata(
     ): Short
     fun uniffi_opis_core_checksum_method_spreadsheethandle_search(
@@ -1020,6 +1032,12 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_opis_core_checksum_method_spreadsheethandle_get_rows() != 49579.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_opis_core_checksum_method_spreadsheethandle_get_sheet_layout() != 8257.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_opis_core_checksum_method_spreadsheethandle_get_styled_rows() != 28549.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_opis_core_checksum_method_spreadsheethandle_metadata() != 18283.toShort()) {
@@ -1428,6 +1446,10 @@ public interface SpreadsheetHandleInterface {
     
     fun `getRows`(`sheetIndex`: kotlin.UInt, `startRow`: kotlin.ULong, `limit`: kotlin.UInt): RowChunk
     
+    fun `getSheetLayout`(`sheetIndex`: kotlin.UInt): SheetLayoutInfo
+    
+    fun `getStyledRows`(`sheetIndex`: kotlin.UInt, `startRow`: kotlin.ULong, `limit`: kotlin.UInt): StyledRowChunk
+    
     fun `metadata`(): DocumentMetadata
     
     fun `search`(`query`: kotlin.String, `maxHits`: kotlin.UInt): List<SheetSearchHit>
@@ -1524,6 +1546,32 @@ open class SpreadsheetHandle: Disposable, AutoCloseable, SpreadsheetHandleInterf
     callWithPointer {
     uniffiRustCallWithError(OpisException) { _status ->
     UniffiLib.INSTANCE.uniffi_opis_core_fn_method_spreadsheethandle_get_rows(
+        it, FfiConverterUInt.lower(`sheetIndex`),FfiConverterULong.lower(`startRow`),FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(OpisException::class)override fun `getSheetLayout`(`sheetIndex`: kotlin.UInt): SheetLayoutInfo {
+            return FfiConverterTypeSheetLayoutInfo.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpisException) { _status ->
+    UniffiLib.INSTANCE.uniffi_opis_core_fn_method_spreadsheethandle_get_sheet_layout(
+        it, FfiConverterUInt.lower(`sheetIndex`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(OpisException::class)override fun `getStyledRows`(`sheetIndex`: kotlin.UInt, `startRow`: kotlin.ULong, `limit`: kotlin.UInt): StyledRowChunk {
+            return FfiConverterTypeStyledRowChunk.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpisException) { _status ->
+    UniffiLib.INSTANCE.uniffi_opis_core_fn_method_spreadsheethandle_get_styled_rows(
         it, FfiConverterUInt.lower(`sheetIndex`),FfiConverterULong.lower(`startRow`),FfiConverterUInt.lower(`limit`),_status)
 }
     }
@@ -1885,6 +1933,82 @@ public object FfiConverterTypeTextHandle: FfiConverter<TextHandle, Pointer> {
 
 
 
+data class CellStyle (
+    var `bgHex`: kotlin.String?, 
+    var `fgHex`: kotlin.String?, 
+    var `bold`: kotlin.Boolean, 
+    var `italic`: kotlin.Boolean, 
+    var `underline`: kotlin.Boolean, 
+    var `fontSizePt`: kotlin.Float?, 
+    var `hAlign`: CellAlign, 
+    var `vAlign`: CellVAlign, 
+    var `wrapText`: kotlin.Boolean, 
+    var `borderTop`: kotlin.String?, 
+    var `borderRight`: kotlin.String?, 
+    var `borderBottom`: kotlin.String?, 
+    var `borderLeft`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCellStyle: FfiConverterRustBuffer<CellStyle> {
+    override fun read(buf: ByteBuffer): CellStyle {
+        return CellStyle(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalFloat.read(buf),
+            FfiConverterTypeCellAlign.read(buf),
+            FfiConverterTypeCellVAlign.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CellStyle) = (
+            FfiConverterOptionalString.allocationSize(value.`bgHex`) +
+            FfiConverterOptionalString.allocationSize(value.`fgHex`) +
+            FfiConverterBoolean.allocationSize(value.`bold`) +
+            FfiConverterBoolean.allocationSize(value.`italic`) +
+            FfiConverterBoolean.allocationSize(value.`underline`) +
+            FfiConverterOptionalFloat.allocationSize(value.`fontSizePt`) +
+            FfiConverterTypeCellAlign.allocationSize(value.`hAlign`) +
+            FfiConverterTypeCellVAlign.allocationSize(value.`vAlign`) +
+            FfiConverterBoolean.allocationSize(value.`wrapText`) +
+            FfiConverterOptionalString.allocationSize(value.`borderTop`) +
+            FfiConverterOptionalString.allocationSize(value.`borderRight`) +
+            FfiConverterOptionalString.allocationSize(value.`borderBottom`) +
+            FfiConverterOptionalString.allocationSize(value.`borderLeft`)
+    )
+
+    override fun write(value: CellStyle, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`bgHex`, buf)
+            FfiConverterOptionalString.write(value.`fgHex`, buf)
+            FfiConverterBoolean.write(value.`bold`, buf)
+            FfiConverterBoolean.write(value.`italic`, buf)
+            FfiConverterBoolean.write(value.`underline`, buf)
+            FfiConverterOptionalFloat.write(value.`fontSizePt`, buf)
+            FfiConverterTypeCellAlign.write(value.`hAlign`, buf)
+            FfiConverterTypeCellVAlign.write(value.`vAlign`, buf)
+            FfiConverterBoolean.write(value.`wrapText`, buf)
+            FfiConverterOptionalString.write(value.`borderTop`, buf)
+            FfiConverterOptionalString.write(value.`borderRight`, buf)
+            FfiConverterOptionalString.write(value.`borderBottom`, buf)
+            FfiConverterOptionalString.write(value.`borderLeft`, buf)
+    }
+}
+
+
+
 data class DocumentMetadata (
     var `format`: DocumentFormat, 
     var `category`: DocumentCategory, 
@@ -2059,7 +2183,10 @@ public object FfiConverterTypePdfSearchHit: FfiConverterRustBuffer<PdfSearchHit>
 
 data class PresentationDocument (
     var `metadata`: DocumentMetadata, 
-    var `slides`: List<SlideModel>
+    var `slides`: List<SlideModel>, 
+    var `slideWidthPt`: kotlin.Float, 
+    var `slideHeightPt`: kotlin.Float, 
+    var `imageCacheDir`: kotlin.String
 ) {
     
     companion object
@@ -2073,17 +2200,26 @@ public object FfiConverterTypePresentationDocument: FfiConverterRustBuffer<Prese
         return PresentationDocument(
             FfiConverterTypeDocumentMetadata.read(buf),
             FfiConverterSequenceTypeSlideModel.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: PresentationDocument) = (
             FfiConverterTypeDocumentMetadata.allocationSize(value.`metadata`) +
-            FfiConverterSequenceTypeSlideModel.allocationSize(value.`slides`)
+            FfiConverterSequenceTypeSlideModel.allocationSize(value.`slides`) +
+            FfiConverterFloat.allocationSize(value.`slideWidthPt`) +
+            FfiConverterFloat.allocationSize(value.`slideHeightPt`) +
+            FfiConverterString.allocationSize(value.`imageCacheDir`)
     )
 
     override fun write(value: PresentationDocument, buf: ByteBuffer) {
             FfiConverterTypeDocumentMetadata.write(value.`metadata`, buf)
             FfiConverterSequenceTypeSlideModel.write(value.`slides`, buf)
+            FfiConverterFloat.write(value.`slideWidthPt`, buf)
+            FfiConverterFloat.write(value.`slideHeightPt`, buf)
+            FfiConverterString.write(value.`imageCacheDir`, buf)
     }
 }
 
@@ -2197,6 +2333,50 @@ public object FfiConverterTypeRowChunk: FfiConverterRustBuffer<RowChunk> {
 
 
 
+data class SheetLayoutInfo (
+    var `sheetIndex`: kotlin.UInt, 
+    var `columnWidthsDp`: List<kotlin.Float>, 
+    var `defaultRowHeightPt`: kotlin.Float, 
+    var `frozenRows`: kotlin.UInt, 
+    var `styles`: List<CellStyle>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSheetLayoutInfo: FfiConverterRustBuffer<SheetLayoutInfo> {
+    override fun read(buf: ByteBuffer): SheetLayoutInfo {
+        return SheetLayoutInfo(
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceTypeCellStyle.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SheetLayoutInfo) = (
+            FfiConverterUInt.allocationSize(value.`sheetIndex`) +
+            FfiConverterSequenceFloat.allocationSize(value.`columnWidthsDp`) +
+            FfiConverterFloat.allocationSize(value.`defaultRowHeightPt`) +
+            FfiConverterUInt.allocationSize(value.`frozenRows`) +
+            FfiConverterSequenceTypeCellStyle.allocationSize(value.`styles`)
+    )
+
+    override fun write(value: SheetLayoutInfo, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`sheetIndex`, buf)
+            FfiConverterSequenceFloat.write(value.`columnWidthsDp`, buf)
+            FfiConverterFloat.write(value.`defaultRowHeightPt`, buf)
+            FfiConverterUInt.write(value.`frozenRows`, buf)
+            FfiConverterSequenceTypeCellStyle.write(value.`styles`, buf)
+    }
+}
+
+
+
 data class SheetMeta (
     var `index`: kotlin.UInt, 
     var `name`: kotlin.String, 
@@ -2285,7 +2465,9 @@ data class SlideModel (
     var `index`: kotlin.UInt, 
     var `title`: kotlin.String?, 
     var `blocks`: List<DocBlock>, 
-    var `notes`: kotlin.String?
+    var `notes`: kotlin.String?, 
+    var `htmlCanvas`: kotlin.String, 
+    var `backgroundCss`: kotlin.String
 ) {
     
     companion object
@@ -2301,6 +2483,8 @@ public object FfiConverterTypeSlideModel: FfiConverterRustBuffer<SlideModel> {
             FfiConverterOptionalString.read(buf),
             FfiConverterSequenceTypeDocBlock.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
@@ -2308,7 +2492,9 @@ public object FfiConverterTypeSlideModel: FfiConverterRustBuffer<SlideModel> {
             FfiConverterUInt.allocationSize(value.`index`) +
             FfiConverterOptionalString.allocationSize(value.`title`) +
             FfiConverterSequenceTypeDocBlock.allocationSize(value.`blocks`) +
-            FfiConverterOptionalString.allocationSize(value.`notes`)
+            FfiConverterOptionalString.allocationSize(value.`notes`) +
+            FfiConverterString.allocationSize(value.`htmlCanvas`) +
+            FfiConverterString.allocationSize(value.`backgroundCss`)
     )
 
     override fun write(value: SlideModel, buf: ByteBuffer) {
@@ -2316,6 +2502,120 @@ public object FfiConverterTypeSlideModel: FfiConverterRustBuffer<SlideModel> {
             FfiConverterOptionalString.write(value.`title`, buf)
             FfiConverterSequenceTypeDocBlock.write(value.`blocks`, buf)
             FfiConverterOptionalString.write(value.`notes`, buf)
+            FfiConverterString.write(value.`htmlCanvas`, buf)
+            FfiConverterString.write(value.`backgroundCss`, buf)
+    }
+}
+
+
+
+data class StyledCell (
+    var `text`: kotlin.String, 
+    var `styleId`: kotlin.UInt?, 
+    var `colSpan`: kotlin.UInt, 
+    var `rowSpan`: kotlin.UInt, 
+    var `mergedHidden`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStyledCell: FfiConverterRustBuffer<StyledCell> {
+    override fun read(buf: ByteBuffer): StyledCell {
+        return StyledCell(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StyledCell) = (
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterOptionalUInt.allocationSize(value.`styleId`) +
+            FfiConverterUInt.allocationSize(value.`colSpan`) +
+            FfiConverterUInt.allocationSize(value.`rowSpan`) +
+            FfiConverterBoolean.allocationSize(value.`mergedHidden`)
+    )
+
+    override fun write(value: StyledCell, buf: ByteBuffer) {
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterOptionalUInt.write(value.`styleId`, buf)
+            FfiConverterUInt.write(value.`colSpan`, buf)
+            FfiConverterUInt.write(value.`rowSpan`, buf)
+            FfiConverterBoolean.write(value.`mergedHidden`, buf)
+    }
+}
+
+
+
+data class StyledRow (
+    var `heightPt`: kotlin.Float?, 
+    var `cells`: List<StyledCell>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStyledRow: FfiConverterRustBuffer<StyledRow> {
+    override fun read(buf: ByteBuffer): StyledRow {
+        return StyledRow(
+            FfiConverterOptionalFloat.read(buf),
+            FfiConverterSequenceTypeStyledCell.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StyledRow) = (
+            FfiConverterOptionalFloat.allocationSize(value.`heightPt`) +
+            FfiConverterSequenceTypeStyledCell.allocationSize(value.`cells`)
+    )
+
+    override fun write(value: StyledRow, buf: ByteBuffer) {
+            FfiConverterOptionalFloat.write(value.`heightPt`, buf)
+            FfiConverterSequenceTypeStyledCell.write(value.`cells`, buf)
+    }
+}
+
+
+
+data class StyledRowChunk (
+    var `startRow`: kotlin.ULong, 
+    var `totalRows`: kotlin.ULong, 
+    var `rows`: List<StyledRow>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStyledRowChunk: FfiConverterRustBuffer<StyledRowChunk> {
+    override fun read(buf: ByteBuffer): StyledRowChunk {
+        return StyledRowChunk(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterSequenceTypeStyledRow.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StyledRowChunk) = (
+            FfiConverterULong.allocationSize(value.`startRow`) +
+            FfiConverterULong.allocationSize(value.`totalRows`) +
+            FfiConverterSequenceTypeStyledRow.allocationSize(value.`rows`)
+    )
+
+    override fun write(value: StyledRowChunk, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`startRow`, buf)
+            FfiConverterULong.write(value.`totalRows`, buf)
+            FfiConverterSequenceTypeStyledRow.write(value.`rows`, buf)
     }
 }
 
@@ -2581,6 +2881,68 @@ public object FfiConverterTypeWordDocument: FfiConverterRustBuffer<WordDocument>
 
 
 
+
+enum class CellAlign {
+    
+    LEFT,
+    CENTER,
+    RIGHT;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCellAlign: FfiConverterRustBuffer<CellAlign> {
+    override fun read(buf: ByteBuffer) = try {
+        CellAlign.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CellAlign) = 4UL
+
+    override fun write(value: CellAlign, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class CellVAlign {
+    
+    TOP,
+    MIDDLE,
+    BOTTOM;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCellVAlign: FfiConverterRustBuffer<CellVAlign> {
+    override fun read(buf: ByteBuffer) = try {
+        CellVAlign.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CellVAlign) = 4UL
+
+    override fun write(value: CellVAlign, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 sealed class DocBlock {
     
     data class Heading(
@@ -2835,6 +3197,7 @@ public object FfiConverterTypeDocumentCategory: FfiConverterRustBuffer<DocumentC
 enum class DocumentFormat {
     
     PDF,
+    DOC,
     DOCX,
     ODT,
     RTF,
@@ -3134,6 +3497,38 @@ public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalFloat: FfiConverterRustBuffer<kotlin.Float?> {
+    override fun read(buf: ByteBuffer): kotlin.Float? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterFloat.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Float?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterFloat.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Float?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterFloat.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -3166,6 +3561,34 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterSequenceFloat: FfiConverterRustBuffer<List<kotlin.Float>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Float> {
+        val len = buf.getInt()
+        return List<kotlin.Float>(len) {
+            FfiConverterFloat.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Float>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterFloat.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Float>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterFloat.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -3184,6 +3607,34 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCellStyle: FfiConverterRustBuffer<List<CellStyle>> {
+    override fun read(buf: ByteBuffer): List<CellStyle> {
+        val len = buf.getInt()
+        return List<CellStyle>(len) {
+            FfiConverterTypeCellStyle.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CellStyle>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCellStyle.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CellStyle>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCellStyle.write(it, buf)
         }
     }
 }
@@ -3324,6 +3775,62 @@ public object FfiConverterSequenceTypeSlideModel: FfiConverterRustBuffer<List<Sl
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeSlideModel.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeStyledCell: FfiConverterRustBuffer<List<StyledCell>> {
+    override fun read(buf: ByteBuffer): List<StyledCell> {
+        val len = buf.getInt()
+        return List<StyledCell>(len) {
+            FfiConverterTypeStyledCell.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<StyledCell>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeStyledCell.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<StyledCell>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeStyledCell.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeStyledRow: FfiConverterRustBuffer<List<StyledRow>> {
+    override fun read(buf: ByteBuffer): List<StyledRow> {
+        val len = buf.getInt()
+        return List<StyledRow>(len) {
+            FfiConverterTypeStyledRow.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<StyledRow>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeStyledRow.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<StyledRow>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeStyledRow.write(it, buf)
         }
     }
 }

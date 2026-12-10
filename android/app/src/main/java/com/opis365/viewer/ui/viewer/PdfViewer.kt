@@ -181,7 +181,13 @@ fun PdfViewer(
 
     val pdfRenderer = rendererHolder.second
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    val deskBgColor = if (isDarkSurface) Color(0xFF141414) else Color(0xFFE6E3DC)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(deskBgColor),
+    ) {
         val baseWidthPx = with(LocalDensity.current) { maxWidth.toPx() * 1.35f }
         val targetWidthPx = (baseWidthPx * renderBucket).roundToInt().coerceIn(720, 3200)
 

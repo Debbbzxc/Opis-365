@@ -1,0 +1,23 @@
+SIL Open Font License 1.1 (OFL-1.1) Notice
+=========================================
+
+This application bundles open-source, metrically compatible fonts licensed under
+the SIL Open Font License, Version 1.1 (https://scripts.sil.org/OFL):
+
+1. Carlito (metrically compatible with Calibri)
+   - Files: Carlito-Regular.ttf, Carlito-Bold.ttf, Carlito-Italic.ttf, Carlito-BoldItalic.ttf
+   - Source: Google Fonts / Crosextra (https://github.com/google/fonts/tree/main/ofl/carlito)
+   - License: SIL Open Font License 1.1
+
+2. Caladea (metrically compatible with Cambria)
+   - Files: Caladea-Regular.ttf, Caladea-Bold.ttf, Caladea-Italic.ttf, Caladea-BoldItalic.ttf
+   - Source: Google Fonts / Crosextra (https://github.com/google/fonts/tree/main/ofl/caladea)
+   - License: SIL Open Font License 1.1
+
+3. Liberation Fonts (metrically compatible with Arial, Times New Roman, and Courier New)
+   - Files:
+     * LiberationSans-Regular.ttf, LiberationSans-Bold.ttf, LiberationSans-Italic.ttf
+     * LiberationSerif-Regular.ttf, LiberationSerif-Bold.ttf, LiberationSerif-Italic.ttf
+     * LiberationMono-Regular.ttf, LiberationMono-Bold.ttf
+   - Source: Liberation Fonts (https://github.com/liberationfonts/liberation-fonts)
+   - License: SIL Open Font License 1.1

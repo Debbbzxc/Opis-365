@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.WrapText
 import androidx.compose.material.icons.filled.PushPin
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
@@ -138,7 +140,7 @@ fun ViewerScreen(
     val systemDark = isSystemInDarkTheme()
     val isDarkSurface = when (preferences.readingTheme) {
         ReadingTheme.DARK -> true
-        ReadingTheme.LIGHT, ReadingTheme.SEPIA -> false
+        ReadingTheme.LIGHT -> false
         ReadingTheme.SYSTEM -> systemDark
     }
 
@@ -148,6 +150,7 @@ fun ViewerScreen(
     var showInfoSheet by rememberSaveable { mutableStateOf(false) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
     var showOutlineOrNotes by rememberSaveable { mutableStateOf(false) }
+    var mobileView by rememberSaveable { mutableStateOf(false) }
 
     // Search match tracking per viewer type
     var pdfHits by remember { mutableStateOf<List<PdfSearchHit>>(emptyList()) }
@@ -308,7 +311,11 @@ fun ViewerScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 if (ready != null) {
-                                    val badge = pdfPageBadge ?: ready.metadata.format.shortBadge()
+                                    val badge = if (ready.content is LoadedDocumentContent.PrintDoc && mobileView) {
+                                        "${ready.metadata.format.shortBadge()}  Mobile View"
+                                    } else {
+                                        pdfPageBadge ?: ready.metadata.format.shortBadge()
+                                    }
                                     Text(
                                         text = badge,
                                         style = MaterialTheme.typography.labelSmall,
@@ -320,6 +327,14 @@ fun ViewerScreen(
                         },
                         actions = {
                             if (ready != null) {
+                                if (ready.content is LoadedDocumentContent.PrintDoc) {
+                                    IconButton(onClick = { mobileView = !mobileView }) {
+                                        Icon(
+                                            imageVector = if (mobileView) Icons.AutoMirrored.Outlined.Article else Icons.Outlined.PhoneAndroid,
+                                            contentDescription = if (mobileView) "Switch to Print Layout" else "Switch to Mobile View",
+                                        )
+                                    }
+                                }
                                 IconButton(onClick = {
                                     searchOpen = !searchOpen
                                     if (!searchOpen) {
@@ -469,8 +484,9 @@ fun ViewerScreen(
                         is LoadedDocumentContent.PrintDoc -> {
                             PrintDocumentViewer(
                                 document = content.doc,
-                                readingTheme = preferences.readingTheme,
                                 isDarkSurface = isDarkSurface,
+                                mobileView = mobileView,
+                                fontScale = preferences.fontScale,
                                 searchQuery = searchQuery,
                                 searchStepRequest = printStepRequest,
                                 initialPosition = state.initialPosition,
@@ -510,7 +526,7 @@ fun ViewerScreen(
                             SpreadsheetViewer(
                                 handle = content.handle,
                                 engine = engine,
-                                fontScale = preferences.fontScale,
+                                fontScale = 1.0f,
                                 activeSearchHit = sheetHits.getOrNull(activeMatchIdx),
                                 initialPosition = state.initialPosition,
                                 onPositionChanged = onSavePosition,
@@ -522,7 +538,7 @@ fun ViewerScreen(
                         is LoadedDocumentContent.Slides -> {
                             PresentationViewer(
                                 presentation = content.presentation,
-                                fontScale = preferences.fontScale,
+                                isDarkSurface = isDarkSurface,
                                 searchQuery = searchQuery,
                                 immersiveMode = immersiveMode,
                                 initialPosition = state.initialPosition,
@@ -601,7 +617,7 @@ fun ViewerScreen(
                             }
 
                             IconButton(onClick = { showAppearanceSheet = true }) {
-                                Icon(Icons.Outlined.Palette, contentDescription = "Theme and text size")
+                                Icon(Icons.Outlined.Palette, contentDescription = "Appearance")
                             }
 
                             IconButton(onClick = { showInfoSheet = true }) {
@@ -624,18 +640,24 @@ fun ViewerScreen(
         }
     }
 
+    val readyState = state as? ViewerUiState.Ready
     if (showAppearanceSheet) {
+        val isReflowableText = readyState?.content is LoadedDocumentContent.RichText ||
+            readyState?.content is LoadedDocumentContent.PlainCode ||
+            (readyState?.content is LoadedDocumentContent.PrintDoc && mobileView)
+        val isPdf = readyState?.content is LoadedDocumentContent.Pdf
         AppearanceSheet(
             preferences = preferences,
             onSelectTheme = onSelectTheme,
             onToggleDynamicColor = onToggleDynamicColor,
             onToggleInvertPdf = onToggleInvertPdf,
             onChangeFontScale = onChangeFontScale,
+            showFontScale = isReflowableText,
+            showInvertPdf = isPdf,
             onDismiss = { showAppearanceSheet = false },
         )
     }
 
-    val readyState = state as? ViewerUiState.Ready
     if (showInfoSheet && readyState != null) {
         DocumentInfoSheet(
             metadata = readyState.metadata,

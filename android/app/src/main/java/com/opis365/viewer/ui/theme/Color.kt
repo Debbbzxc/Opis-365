@@ -60,13 +60,6 @@ val OnSageDark = Color(0xFF133326)
 val SageContainerDark = Color(0xFF2B4D3E)
 val OnSageContainerDark = Color(0xFFCDE5DA)
 
-// Sepia reading palette
-val SepiaPaper = Color(0xFFF4ECD8)
-val SepiaContainer = Color(0xFFE9DEC3)
-val SepiaContainerHigh = Color(0xFFDFD1B0)
-val SepiaInk = Color(0xFF3B2F23)
-val SepiaInkMuted = Color(0xFF6B5946)
-
 val WarmEditorialLightScheme = lightColorScheme(
     primary = CobaltLight,
     onPrimary = OnCobaltLight,
@@ -125,30 +118,4 @@ val WarmEditorialDarkScheme = darkColorScheme(
     outlineVariant = OutlineVariantDark,
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
-)
-
-val SepiaReadingScheme = lightColorScheme(
-    primary = Color(0xFF784B2A),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFE7D3BA),
-    onPrimaryContainer = Color(0xFF331C0B),
-    secondary = TerracottaLight,
-    onSecondary = OnTerracottaLight,
-    secondaryContainer = Color(0xFFEBD2C2),
-    onSecondaryContainer = Color(0xFF3E1508),
-    tertiary = SageLight,
-    onTertiary = OnSageLight,
-    background = SepiaPaper,
-    onBackground = SepiaInk,
-    surface = SepiaPaper,
-    onSurface = SepiaInk,
-    surfaceVariant = SepiaContainer,
-    onSurfaceVariant = SepiaInkMuted,
-    surfaceContainerLowest = Color(0xFFFAF4E4),
-    surfaceContainerLow = Color(0xFFF0E6CF),
-    surfaceContainer = SepiaContainer,
-    surfaceContainerHigh = SepiaContainerHigh,
-    surfaceContainerHighest = Color(0xFFD5C49E),
-    outline = Color(0xFF8C7A65),
-    outlineVariant = Color(0xFFCEBFA5),
 )

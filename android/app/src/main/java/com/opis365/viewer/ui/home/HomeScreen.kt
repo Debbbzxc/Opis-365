@@ -139,7 +139,7 @@ fun HomeScreen(
                         IconButton(onClick = { showAppearanceSheet = true }) {
                             Icon(
                                 imageVector = Icons.Outlined.Palette,
-                                contentDescription = "Reading theme and typography",
+                                contentDescription = "Appearance",
                             )
                         }
                     },
@@ -273,6 +273,8 @@ fun HomeScreen(
             onToggleDynamicColor = onToggleDynamicColor,
             onToggleInvertPdf = onToggleInvertPdf,
             onChangeFontScale = onChangeFontScale,
+            showFontScale = false,
+            showInvertPdf = true,
             onDismiss = { showAppearanceSheet = false },
         )
     }

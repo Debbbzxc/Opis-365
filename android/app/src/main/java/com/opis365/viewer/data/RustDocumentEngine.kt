@@ -10,8 +10,10 @@ import uniffi.opis_core.PdfSearchHit
 import uniffi.opis_core.PresentationDocument
 import uniffi.opis_core.PrintDocument
 import uniffi.opis_core.RowChunk
+import uniffi.opis_core.SheetLayoutInfo
 import uniffi.opis_core.SheetSearchHit
 import uniffi.opis_core.SpreadsheetHandle
+import uniffi.opis_core.StyledRowChunk
 import uniffi.opis_core.TextHandle
 import uniffi.opis_core.TextLineChunk
 import uniffi.opis_core.TextSearchHit
@@ -88,6 +90,22 @@ class RustDocumentEngine(private val context: Context) {
         limit: Int,
     ): RowChunk = withContext(Dispatchers.IO) {
         handle.getRows(sheetIndex.toUInt(), startRow.toULong(), limit.toUInt())
+    }
+
+    suspend fun fetchSheetLayout(
+        handle: SpreadsheetHandle,
+        sheetIndex: Int,
+    ): SheetLayoutInfo = withContext(Dispatchers.IO) {
+        handle.getSheetLayout(sheetIndex.toUInt())
+    }
+
+    suspend fun fetchStyledSheetRows(
+        handle: SpreadsheetHandle,
+        sheetIndex: Int,
+        startRow: Long,
+        limit: Int,
+    ): StyledRowChunk = withContext(Dispatchers.IO) {
+        handle.getStyledRows(sheetIndex.toUInt(), startRow.toULong(), limit.toUInt())
     }
 
     suspend fun searchSheet(handle: SpreadsheetHandle, query: String): List<SheetSearchHit> =

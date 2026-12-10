@@ -3,6 +3,7 @@ use thiserror::Error;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum DocumentFormat {
     Pdf,
+    Doc,
     Docx,
     Odt,
     Rtf,
@@ -162,12 +163,17 @@ pub struct SlideModel {
     pub title: Option<String>,
     pub blocks: Vec<DocBlock>,
     pub notes: Option<String>,
+    pub html_canvas: String,
+    pub background_css: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct PresentationDocument {
     pub metadata: DocumentMetadata,
     pub slides: Vec<SlideModel>,
+    pub slide_width_pt: f32,
+    pub slide_height_pt: f32,
+    pub image_cache_dir: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -183,6 +189,70 @@ pub struct RowChunk {
     pub start_row: u64,
     pub total_rows: u64,
     pub rows: Vec<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum CellAlign {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum CellVAlign {
+    Top,
+    Middle,
+    #[default]
+    Bottom,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct CellStyle {
+    pub bg_hex: Option<String>,
+    pub fg_hex: Option<String>,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub font_size_pt: Option<f32>,
+    pub h_align: CellAlign,
+    pub v_align: CellVAlign,
+    pub wrap_text: bool,
+    pub border_top: Option<String>,
+    pub border_right: Option<String>,
+    pub border_bottom: Option<String>,
+    pub border_left: Option<String>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct StyledCell {
+    pub text: String,
+    pub style_id: Option<u32>,
+    pub col_span: u32,
+    pub row_span: u32,
+    pub merged_hidden: bool,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct StyledRow {
+    pub height_pt: Option<f32>,
+    pub cells: Vec<StyledCell>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct StyledRowChunk {
+    pub start_row: u64,
+    pub total_rows: u64,
+    pub rows: Vec<StyledRow>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SheetLayoutInfo {
+    pub sheet_index: u32,
+    pub column_widths_dp: Vec<f32>,
+    pub default_row_height_pt: f32,
+    pub frozen_rows: u32,
+    pub styles: Vec<CellStyle>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]

@@ -1,26 +1,26 @@
-# Opis 365 v1.0.0
+# Opis 365 v1.1.0
 
-Opis 365 v1.0.0 is the initial release of the offline-first Android document viewer built with Jetpack Compose and a native Rust parsing engine (`opis-core`). Open and read PDFs, Word documents, spreadsheets, presentations, Markdown, and plain or structured text files locally on your device—no internet connection or account required.
+**Opis 365** is an **Android document viewer supporting multiple file types for reading/previewing with no editing overhead**. Built offline-first with Jetpack Compose and a native Rust parsing engine (`opis-core`), it opens PDFs, Word documents, spreadsheets, presentations, Markdown, and plain or structured text files locally on your device—with no user account, no cloud sync, and zero declared Android permissions.
 
-## Highlights
+## What's New in v1.1.0
 
-- **Print Layout for Word & Rich Text:** View `.docx`, `.odt`, and `.rtf` files in a paginated Print Layout with page counters, document outline navigation, and match-by-match text search.
-- **Unified Zoom & Pan Controls:** Pinch-to-zoom, double-tap zoom, smooth panning, and quick zoom-reset controls across document viewers.
-- **In-Document Search:** Search within PDFs, Word documents, spreadsheets, and text/code files with next and previous match navigation.
-- **Customizable Reading Experience:** Switch between **System**, **Paper** (Light), **Ink** (Dark), and **Sepia** themes, enable Material You dynamic color (Android 12+), invert bright PDF pages in dark mode, and adjust reading text scale (`80%`–`180%`).
-- **Home Library & Reading Continuity:** Browse recent documents, filter by category (`All`, `PDF`, `Docs`, `Sheets`, `Slides`, `Text`), search recent files, pin favorites, and resume where you left off.
-- **System Integration:** Open files directly from other apps via **"Open with Opis 365"**, inspect file metadata, share documents, and print PDFs through Android's print dialog.
+- **Legacy `.doc` (Word 97–2003) Support:** Added native OLE/CFB `.doc` parsing inside `opis-core` along with `application/msword` and `.doc` Android intent filters for **Open with Opis 365**.
+- **High-Fidelity Word Print Layout & Mobile View:** Rewrote the modular `.docx`/`.odt` layout engine for improved fidelity across styles, tables, math, and embedded images, added a one-tap **Mobile View** toggle with adjustable reading text scale (`80%`–`180%`), and bundled OFL-1.1 metric-compatible fonts (`Carlito`, `Caladea`, `Liberation Sans/Serif/Mono`).
+- **Richly Styled Spreadsheet Viewer:** Added styling support for `.xlsx` and `.ods` workbooks, including cell background and text colors, borders, typography, alignment, number formatting, merged cells, column widths, row heights, and frozen header rows.
+- **High-Fidelity Presentation Canvas:** Rebuilt `.pptx` and `.odp` rendering into an aspect-ratio-preserving HTML slide canvas with theme colors, shapes, layouts, embedded images, filmstrip scrubbing, and speaker notes.
+- **~76% Smaller Release APK:** Enabled R8 code minification and resource shrinking, reducing `app-release.apk` from `53.34 MB` (`v1.0.0`) to `12.77 MB` (`v1.1.0`).
+- **Lifecycle Stability & Streamlined Appearance:** Introduced `ViewerViewModel` to preserve open documents across configuration changes and cleanly release native handles, and streamlined Appearance settings (`System`, `Light`, `Dark`) to surface relevant controls per viewer.
 
 ## Supported Formats
 
 | Category | Extensions | Capabilities |
 | --- | --- | --- |
-| **PDF** | `.pdf` | Password-protected PDF unlocking, text search, dark-mode page inversion, printing |
-| **Word & Rich Text** | `.docx`, `.odt`, `.rtf` | Paginated Print Layout, outline navigation, text search |
-| **Spreadsheets** | `.xlsx`, `.xls`, `.ods`, `.csv`, `.tsv` | Multi-sheet navigation, cell search, zoom & pan |
-| **Presentations** | `.pptx`, `.odp` | Slide deck viewer with zoom & pan |
-| **Markdown** | `.md`, `.markdown` | Formatted headings, lists, quotes, code blocks, tables, and outline |
-| **Text & Code** | `.txt`, `.json`, `.xml`, `.log` | Monospace viewer with line-wrap toggle, search, and zoom |
+| **PDF** | `.pdf` | Password-protected PDF unlocking, text search, outline navigation, dark-mode page inversion, printing |
+| **Word & Rich Text** | `.doc`, `.docx`, `.odt`, `.rtf` | Paginated Print Layout, Mobile View toggle, bundled OFL fonts, tables/math, outline, match-by-match search |
+| **Spreadsheets** | `.xlsx`, `.xls`, `.ods`, `.csv`, `.tsv` | Styled cells, number formatting, merged cells, frozen rows, multi-sheet navigation, cell copy & search |
+| **Presentations** | `.pptx`, `.odp` | High-fidelity slide canvas with shapes, themes, images, filmstrip scrubber, speaker notes, zoom & search |
+| **Markdown** | `.md`, `.markdown` | Formatted headings, lists, quotes, code blocks, tables, hyperlinks, and outline navigation |
+| **Text & Code** | `.txt`, `.json`, `.xml`, `.log` | Chunked streaming monospace viewer with syntax tinting, line-wrap toggle, search, and zoom |
 
 ## Installation
 
@@ -33,6 +33,6 @@ Opis 365 v1.0.0 is the initial release of the offline-first Android document vie
 
 ## Verification
 
-- **File:** `app-release.apk` (`53.34 MB` / `55,932,826` bytes)
-- **SHA-256:** `68C23EE15FD7AB079775ABD87D96C3C1752CFBF3C7CD588DB6790E6289D695D5`
+- **File:** `app-release.apk` (`12.77 MB` / `13,389,796` bytes)
+- **APK SHA-256:** `37F0C5CDF3D73302AAA8C2EB3ABB9A347B31883EE2EB64BECBBB36031E0B5AD4`
 - **Signing Certificate SHA-256:** `43502068094be35b5be4d62dcdbe5c1db60a633b061879019fa3cdd664acd5a8`

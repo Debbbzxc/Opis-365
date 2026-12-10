@@ -73,6 +73,8 @@ fun AppearanceSheet(
     onToggleDynamicColor: (Boolean) -> Unit,
     onToggleInvertPdf: (Boolean) -> Unit,
     onChangeFontScale: (Float) -> Unit,
+    showFontScale: Boolean = false,
+    showInvertPdf: Boolean = true,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -84,7 +86,7 @@ fun AppearanceSheet(
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Text(
-                text = "Reading surface & type",
+                text = "Appearance",
                 style = MaterialTheme.typography.headlineSmall,
             )
 
@@ -97,8 +99,7 @@ fun AppearanceSheet(
                     val swatchColor = when (theme) {
                         ReadingTheme.SYSTEM -> MaterialTheme.colorScheme.surfaceContainerHigh
                         ReadingTheme.LIGHT -> Color(0xFFFAF8F4)
-                        ReadingTheme.DARK -> Color(0xFF1A1815)
-                        ReadingTheme.SEPIA -> Color(0xFFF4ECD8)
+                        ReadingTheme.DARK -> Color(0xFF141311)
                     }
                     Surface(
                         modifier = Modifier
@@ -146,28 +147,30 @@ fun AppearanceSheet(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Reading text scale",
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Text(
-                        text = "${(preferences.fontScale * 100).roundToInt()}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+            if (showFontScale) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Reading text scale",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = "${(preferences.fontScale * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Slider(
+                        value = preferences.fontScale,
+                        onValueChange = onChangeFontScale,
+                        valueRange = 0.8f..1.8f,
+                        steps = 9,
                     )
                 }
-                Slider(
-                    value = preferences.fontScale,
-                    onValueChange = onChangeFontScale,
-                    valueRange = 0.8f..1.8f,
-                    steps = 9,
-                )
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -179,7 +182,7 @@ fun AppearanceSheet(
                     Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
                         Text("Dynamic color", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "Match your wallpaper palette instead of Warm Paper",
+                            "Match your wallpaper palette for app chrome",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -191,23 +194,25 @@ fun AppearanceSheet(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
-                    Text("Invert PDF pages in dark mode", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Softens bright white PDF sheets when reading in Ink mode",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (showInvertPdf) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                        Text("Invert PDF pages in dark mode", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Softens bright white PDF pages when dark mode is active",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = preferences.invertPdfInDark,
+                        onCheckedChange = onToggleInvertPdf,
                     )
                 }
-                Switch(
-                    checked = preferences.invertPdfInDark,
-                    onCheckedChange = onToggleInvertPdf,
-                )
             }
         }
     }

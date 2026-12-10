@@ -8,7 +8,10 @@ use crate::model::{DocumentCategory, DocumentFormat, DocumentMetadata, OpisError
 pub fn category_for_format(format: DocumentFormat) -> DocumentCategory {
     match format {
         DocumentFormat::Pdf => DocumentCategory::Pdf,
-        DocumentFormat::Docx | DocumentFormat::Odt | DocumentFormat::Rtf => DocumentCategory::Word,
+        DocumentFormat::Doc
+        | DocumentFormat::Docx
+        | DocumentFormat::Odt
+        | DocumentFormat::Rtf => DocumentCategory::Word,
         DocumentFormat::Xlsx
         | DocumentFormat::Xls
         | DocumentFormat::Ods
@@ -27,6 +30,7 @@ pub fn category_for_format(format: DocumentFormat) -> DocumentCategory {
 pub fn mime_for_format(format: DocumentFormat) -> &'static str {
     match format {
         DocumentFormat::Pdf => "application/pdf",
+        DocumentFormat::Doc => "application/msword",
         DocumentFormat::Docx => {
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         }
@@ -55,6 +59,7 @@ pub fn mime_for_format(format: DocumentFormat) -> &'static str {
 pub fn format_from_extension(ext: &str) -> DocumentFormat {
     match ext.to_ascii_lowercase().as_str() {
         "pdf" => DocumentFormat::Pdf,
+        "doc" => DocumentFormat::Doc,
         "docx" => DocumentFormat::Docx,
         "odt" => DocumentFormat::Odt,
         "rtf" => DocumentFormat::Rtf,
@@ -78,6 +83,7 @@ pub fn format_from_mime(mime: &str) -> DocumentFormat {
     let base = mime.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
     match base.as_str() {
         "application/pdf" => DocumentFormat::Pdf,
+        "application/msword" => DocumentFormat::Doc,
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => {
             DocumentFormat::Docx
         }
@@ -128,8 +134,11 @@ pub fn detect_format_impl(path: &str, mime_hint: Option<&str>) -> DocumentFormat
                     return zip_fmt;
                 }
             }
-            // OLE/CFB compound document (.xls, or encrypted OOXML)
+            // OLE/CFB compound document (.doc, .xls, or encrypted OOXML)
             if head.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) {
+                if crate::word::ole_cfb_has_stream(p, "WordDocument") {
+                    return DocumentFormat::Doc;
+                }
                 if ext_format != DocumentFormat::Unknown {
                     return ext_format;
                 }

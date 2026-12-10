@@ -40,13 +40,14 @@ class DocumentRepository(private val context: Context) {
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.opisDataStore.data.map { prefs ->
-        val theme = prefs[Keys.READING_THEME]?.let {
-            runCatching { ReadingTheme.valueOf(it) }.getOrNull()
-        } ?: ReadingTheme.SYSTEM
+        val theme = when (val raw = prefs[Keys.READING_THEME]) {
+            null, "SEPIA" -> ReadingTheme.SYSTEM
+            else -> runCatching { ReadingTheme.valueOf(raw) }.getOrDefault(ReadingTheme.SYSTEM)
+        }
         AppPreferences(
             readingTheme = theme,
             useDynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
-            invertPdfInDark = prefs[Keys.INVERT_PDF_DARK] ?: true,
+            invertPdfInDark = prefs[Keys.INVERT_PDF_DARK] ?: false,
             fontScale = (prefs[Keys.FONT_SCALE] ?: 1.0f).coerceIn(0.8f, 1.8f),
             wrapCodeLines = prefs[Keys.WRAP_CODE] ?: false,
         )
@@ -329,6 +330,7 @@ class DocumentRepository(private val context: Context) {
     private fun extensionForMime(mime: String): String? {
         return when (mime.substringBefore(';').trim().lowercase()) {
             "application/pdf" -> "pdf"
+            "application/msword" -> "doc"
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
             "application/vnd.oasis.opendocument.text" -> "odt"
             "application/rtf", "text/rtf" -> "rtf"
@@ -355,6 +357,7 @@ class DocumentRepository(private val context: Context) {
 
 fun DocumentFormat.shortBadge(): String = when (this) {
     DocumentFormat.PDF -> "PDF"
+    DocumentFormat.DOC -> "DOC"
     DocumentFormat.DOCX -> "DOCX"
     DocumentFormat.ODT -> "ODT"
     DocumentFormat.RTF -> "RTF"

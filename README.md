@@ -3,12 +3,12 @@
 <img src="docs/assets/banner.svg" alt="Opis 365 — Offline-First Android Document Viewer" width="100%" />
 
 <p>
-  <strong>An offline-first Android document viewer built with Jetpack Compose and a native Rust parsing engine.</strong>
+  <strong>Android document viewer supporting multiple file types for reading/previewing with no editing overhead.</strong>
 </p>
 
 <p>
   <a href="https://github.com/Debbbzxc/Opis-365/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.0.0-2A5C82?style=for-the-badge" alt="Release v1.0.0" />
+    <img src="https://img.shields.io/badge/Release-v1.1.0-2A5C82?style=for-the-badge" alt="Release v1.1.0" />
   </a>
   <img src="https://img.shields.io/badge/Android-10%2B%20(API%2029)-4A6B5D?style=for-the-badge" alt="Android 10+ (API 29)" />
   <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-2A5C82?style=for-the-badge" alt="Jetpack Compose" />
@@ -32,9 +32,9 @@
 
 ## Overview
 
-**Opis 365** is a privacy-focused, offline-first document reader for Android. It opens PDFs, Word documents, spreadsheets, presentations, Markdown files, and structured plain text or source files entirely on-device—with no user account, no cloud sync, and **zero declared Android permissions** (not even `INTERNET`).
+**Opis 365** is an **Android document viewer supporting multiple file types for reading/previewing with no editing overhead**. Built to be privacy-focused and offline-first, it opens PDFs, Word documents (including legacy `.doc`), spreadsheets, presentations, Markdown files, and structured plain text or source files entirely on-device—with no user account, no cloud sync, and **zero declared Android permissions** (not even `INTERNET`).
 
-The user interface follows a **Warm Editorial & Tactile Paper** Material 3 Expressive design system crafted in Jetpack Compose, backed by `opis-core`, a native Rust parsing library compiled for `arm64-v8a` and `x86_64` and bridged to Kotlin through UniFFI.
+The user interface follows a **Warm Editorial & Tactile Paper** Material 3 Expressive design system crafted in Jetpack Compose, backed by `opis-core`, a native Rust parsing library compiled for `arm64-v8a` and `x86_64` and bridged to Kotlin through UniFFI, along with bundled OFL-1.1 metric-compatible fonts (`Carlito`, `Caladea`, and `Liberation`) for consistent cross-platform document typography.
 
 ---
 
@@ -74,18 +74,18 @@ The previews below were rendered directly from the app's Jetpack Compose UI via 
 ### Dedicated Document Viewers
 
 - **PDF Viewer (`PdfViewer`):** Native page rendering via Android's `PdfRenderer` with LRU bitmap caching, password-protected PDF unlocking powered by `lopdf`, document outline sheet navigation, match-by-match text search, optional dark-mode page color inversion, and Android print dialog integration.
-- **Word & Rich Text Print Layout (`PrintDocumentViewer`):** Renders `.docx`, `.odt`, and `.rtf` files in a paginated Print Layout (`WebView`-backed desk canvas) with live page counters, outline navigation, and match-by-match find-in-page search.
-- **Spreadsheet Viewer (`SpreadsheetViewer`):** Handles `.xlsx`, `.xls`, `.ods`, `.csv`, and `.tsv` files using lazy chunked row streaming (`120` rows per chunk), multi-sheet tab switching, cell inspection/copying, and in-sheet search across cells.
-- **Presentation Viewer (`PresentationViewer`):** Displays `.pptx` and `.odp` decks in a horizontal slide pager with a bottom slide filmstrip, speaker notes sheet, per-slide zoom tracking, and slide search.
+- **Word & Rich Text Print Layout & Mobile View (`PrintDocumentViewer`):** Renders `.doc` (legacy Word 97–2003), `.docx`, `.odt`, and `.rtf` files in a paginated Print Layout (`WebView`-backed desk canvas) with a one-tap **Mobile View** toggle for reflowable reading, bundled OFL-1.1 metric-compatible fonts (`Carlito`, `Caladea`, `Liberation`), tables/styles/math rendering, live page counters, outline navigation, and match-by-match find-in-page search.
+- **Spreadsheet Viewer (`SpreadsheetViewer`):** Handles `.xlsx`, `.xls`, `.ods`, `.csv`, and `.tsv` files with rich cell styling (background and text colors, borders, alignment, number formatting, merged cells, column widths, row heights, and frozen header rows), lazy chunked row streaming (`120` rows per chunk), multi-sheet tab switching, cell inspection/copying, and in-sheet search across cells.
+- **Presentation Viewer (`PresentationViewer`):** Displays `.pptx` and `.odp` decks on a high-fidelity HTML slide canvas preserving slide aspect ratios, theme colors, shapes, and embedded images, alongside a horizontal slide pager, bottom slide filmstrip, speaker notes sheet, per-slide zoom tracking, and slide search.
 - **Markdown & Rich Text (`RichDocumentViewer`):** Renders `.md` and `.markdown` files with formatted headings, inline bold/italic/underline/strikethrough/code runs, links, blockquotes, nested lists, syntax-labeled code blocks, tables, and an interactive outline sheet.
 - **Text & Code Viewer (`CodeTextViewer`):** Streams `.txt`, `.json`, `.xml`, and `.log` files in `150`-line chunks with line numbers, optional syntax highlighting, line-wrap toggle, text selection, and line search.
 
 ### Reading Experience
 
-- **Four Built-In Themes:** Switch seamlessly between **System**, **Paper** (warm light), **Ink** (deep dark), and **Sepia** reading surfaces from either the Home top bar or the Viewer floating toolbar.
-- **Material You Dynamic Color:** Optional Android 12+ (`API 31+`) dynamic color palette support alongside the curated Warm Editorial palette.
-- **Dark-Mode PDF Inversion:** Automatically invert bright PDF pages when reading on a dark surface, toggleable at any time in Appearance settings.
-- **Adjustable Reading Scale:** Scale document typography from `80%` to `180%` for comfortable long-form reading.
+- **Three Built-In Themes:** Switch seamlessly between **System**, **Light**, and **Dark** reading surfaces from either the Home top bar or the Viewer contextual Appearance sheet.
+- **Material You Dynamic Color:** Optional Android 12+ (`API 31+`) dynamic color palette support for app chrome alongside the curated Warm Editorial palette.
+- **Dark-Mode PDF Inversion:** Optionally invert bright PDF pages when reading on a dark surface, toggleable inside the PDF Appearance sheet.
+- **Adjustable Reading Scale:** Scale document typography from `80%` to `180%` for reflowable text, code, and Word Mobile View reading.
 - **Unified Zoom, Pan & Immersive Mode:** Consistent pinch-to-zoom, double-tap zoom, smooth panning (`ZoomableContainer`), and single-tap immersive chrome toggling across viewers.
 
 ### In-Document Search
@@ -113,9 +113,9 @@ Format detection uses both MIME hints and file signatures/extensions inside `opi
 | Category | Extensions | Parser / Renderer | Capabilities |
 | :--- | :--- | :--- | :--- |
 | **PDF** | `.pdf` | `lopdf` + Android `PdfRenderer` | Password unlock, text search, outline navigation, dark-mode inversion, printing |
-| **Word & Rich Text** | `.docx`, `.odt`, `.rtf` | `zip` + `quick-xml` + `PrintDocumentViewer` | Paginated Print Layout, outline navigation, embedded images, match-by-match search |
-| **Spreadsheets** | `.xlsx`, `.xls`, `.ods`, `.csv`, `.tsv` | `calamine` + `csv` + `SpreadsheetViewer` | Multi-sheet tabs, chunked row streaming, cell copy, cross-sheet cell search |
-| **Presentations** | `.pptx`, `.odp` | `zip` + `quick-xml` + `PresentationViewer` | Horizontal slide pager, filmstrip scrubber, speaker notes, slide search, zoom |
+| **Word & Rich Text** | `.doc`, `.docx`, `.odt`, `.rtf` | `OLE/CFB` + `zip` + `quick-xml` + `PrintDocumentViewer` | Paginated Print Layout, Mobile View toggle, bundled OFL fonts, tables/math, outline, match-by-match search |
+| **Spreadsheets** | `.xlsx`, `.xls`, `.ods`, `.csv`, `.tsv` | `calamine` + `csv` + `SpreadsheetViewer` | Styled cells, number formatting, merged cells, frozen rows, multi-sheet tabs, chunked streaming, cell copy & search |
+| **Presentations** | `.pptx`, `.odp` | `zip` + `quick-xml` + `PresentationViewer` | High-fidelity HTML slide canvas, shapes/themes/images, filmstrip scrubber, speaker notes, slide search, zoom |
 | **Markdown** | `.md`, `.markdown` | `pulldown-cmark` + `RichDocumentViewer` | Headings, lists, blockquotes, code blocks, tables, hyperlinks, outline navigation |
 | **Text & Code** | `.txt`, `.json`, `.xml`, `.log` | Streaming `TextHandle` + `encoding_rs` + `CodeTextViewer` | Chunked line loading, syntax tinting, line numbers, line-wrap toggle, text search |
 
@@ -135,7 +135,7 @@ flowchart TD
     Engine -->|"UniFFI JNA Bindings (opis_core.kt)"| NativeLib["libopis_core.so (arm64-v8a / x86_64)"]
     NativeLib --> Core["Rust crate: opis-core"]
     Core --> PDF["lopdf (PDF inspect, unlock, search)"]
-    Core --> XML["zip + quick-xml (DOCX, ODT, PPTX, ODP)"]
+    Core --> XML["OLE/CFB + zip + quick-xml (DOC, DOCX, ODT, PPTX, ODP)"]
     Core --> Sheets["calamine + csv (XLSX, XLS, ODS, CSV, TSV)"]
     Core --> Text["pulldown-cmark + encoding_rs (MD, TXT, JSON, XML, LOG)"]
 ```
@@ -146,13 +146,15 @@ flowchart TD
 Opis 365/
 ├── android/
 │   ├── app/
-│   │   ├── build.gradle.kts              # Android app config (compileSdk 36, minSdk 29)
+│   │   ├── build.gradle.kts              # Android app config (compileSdk 36, minSdk 29, R8 enabled)
+│   │   ├── proguard-rules.pro            # R8 keep rules for UniFFI, JNA, and Kotlin serialization
 │   │   └── src/
 │   │       ├── main/
 │   │       │   ├── AndroidManifest.xml   # MainActivity, ViewerActivity intent filters, FileProvider
+│   │       │   ├── assets/fonts/         # Bundled OFL-1.1 fonts (Carlito, Caladea, Liberation)
 │   │       │   ├── java/com/opis365/viewer/
 │   │       │   │   ├── data/             # Models, DocumentRepository, RustDocumentEngine
-│   │       │   │   └── ui/               # HomeScreen, ViewerScreen, viewers, theme, brand mark
+│   │       │   │   └── ui/               # HomeScreen, ViewerScreen, ViewerViewModel, viewers, theme
 │   │       │   ├── java/uniffi/opis_core/# Generated UniFFI Kotlin bindings
 │   │       │   └── jniLibs/              # Prebuilt native shared libraries (arm64-v8a, x86_64)
 │   │       └── debug/                    # Debug sample seeder & Compose previews
@@ -162,13 +164,19 @@ Opis 365/
 │   ├── .cargo/config.toml                # Android NDK clang linkers & 16 KB page-size flags
 │   ├── opis-core/
 │   │   ├── Cargo.toml
-│   │   ├── src/                          # detect, model, pdf, word, spreadsheet, presentation, text
+│   │   ├── src/
+│   │   │   ├── detect.rs, lib.rs, model.rs, pdf.rs, text.rs
+│   │   │   ├── word/                     # doc_legacy, docx*, odt*, rtf, html
+│   │   │   ├── spreadsheet/              # loader, numfmt, ods_styles, xlsx_styles, xml
+│   │   │   └── presentation/             # common, odp, pptx*, shapes, theme
 │   │   └── tests/formats_test.rs         # Format & parser integration tests
 │   └── uniffi-bindgen/                   # Local UniFFI CLI binary for regenerating Kotlin bindings
+├── scripts/
+│   └── build-rust-android.ps1            # Windows helper to build both ABIs & UniFFI bindings
 ├── docs/
 │   ├── assets/                           # README banner and store badges (SVG)
 │   └── screenshots/                      # Compose Preview screenshots
-├── RELEASE_NOTES.md                      # v1.0.0 release summary and verification hashes
+├── RELEASE_NOTES.md                      # v1.1.0 release summary and verification hashes
 └── README.md
 ```
 
@@ -208,14 +216,14 @@ Click the **Get it on Obtainium** badge at the top of this page to add the repos
    ```
 3. Obtainium tracks GitHub Releases automatically and notifies you when updates are published.
 
-### Release Verification (`v1.0.0`)
+### Release Verification (`v1.1.0`)
 
 Verify the integrity and signing identity of `app-release.apk` before installing:
 
 | Property | Value |
 | :--- | :--- |
-| **File** | `app-release.apk` (`53.34 MB` / `55,932,826` bytes) |
-| **APK SHA-256** | `68C23EE15FD7AB079775ABD87D96C3C1752CFBF3C7CD588DB6790E6289D695D5` |
+| **File** | `app-release.apk` (`12.77 MB` / `13,389,796` bytes) |
+| **APK SHA-256** | `37F0C5CDF3D73302AAA8C2EB3ABB9A347B31883EE2EB64BECBBB36031E0B5AD4` |
 | **Signing Certificate SHA-256** | `43502068094be35b5be4d62dcdbe5c1db60a633b061879019fa3cdd664acd5a8` |
 
 ---
@@ -253,6 +261,8 @@ If you modify exported `#[uniffi::export]` functions or models in `rust/opis-cor
 cargo run -p uniffi-bindgen -- generate --library target/aarch64-linux-android/release/libopis_core.so --language kotlin --out-dir ../android/app/src/main/java
 ```
 
+On Windows, you can run `.\scripts\build-rust-android.ps1` from the repository root to build both Android ABIs, copy the `.so` files into `jniLibs/`, and regenerate the UniFFI Kotlin bindings in one step.
+
 ### 2. Build the Android App
 
 From the `android/` directory:
@@ -281,4 +291,4 @@ Opis 365 declares **zero `<uses-permission>` entries** in `android/app/src/main/
 
 ## Release Notes
 
-See [RELEASE_NOTES.md](RELEASE_NOTES.md) for detailed `v1.0.0` highlights and verification metadata.
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for detailed `v1.1.0` highlights and verification metadata.
