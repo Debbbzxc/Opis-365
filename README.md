@@ -45,24 +45,24 @@ The previews below were rendered directly from the app's Jetpack Compose UI via 
 <table>
   <tr>
     <td align="center" width="25%">
-      <img src="docs/screenshots/home-light.png" alt="Home Library in Paper Light Theme" width="100%" />
+      <img src="docs/screenshots/home-light.png" alt="Home Library in Light Theme" width="100%" />
       <br />
-      <sub><strong>Home Library (Paper)</strong><br />Category filters, pinned favorites, and recent documents</sub>
+      <sub><strong>Home Library (Light)</strong><br />Category filters, pinned favorites, and recent documents</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/screenshots/home-dark.png" alt="Home Library in Ink Dark Theme" width="100%" />
+      <img src="docs/screenshots/home-dark.png" alt="Home Library in Dark Theme" width="100%" />
       <br />
-      <sub><strong>Home Library (Ink Dark)</strong><br />High-contrast dark surface with file type badges</sub>
+      <sub><strong>Home Library (Dark)</strong><br />High-contrast dark surface with file type badges</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/screenshots/reader-sepia.png" alt="Document Reader in Sepia Theme" width="100%" />
+      <img src="docs/screenshots/reader-light.png" alt="Document Reader in Light Theme" width="100%" />
       <br />
-      <sub><strong>Document Reader (Sepia)</strong><br />Formatted headings, quotes, code blocks, and tables</sub>
+      <sub><strong>Document Reader (Light)</strong><br />Formatted headings, quotes, code blocks, and tables</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/screenshots/slides-dark.png" alt="Presentation Viewer in Ink Dark Theme" width="100%" />
+      <img src="docs/screenshots/slides-dark.png" alt="Presentation Viewer in Dark Theme" width="100%" />
       <br />
-      <sub><strong>Presentation Viewer (Ink Dark)</strong><br />Slide deck canvas, bottom filmstrip, and speaker notes</sub>
+      <sub><strong>Presentation Viewer (Dark)</strong><br />Slide deck canvas, bottom filmstrip, and speaker notes</sub>
     </td>
   </tr>
 </table>

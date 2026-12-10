@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -49,12 +50,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.opis365.viewer.data.ReadingTheme
 import com.opis365.viewer.data.SavedReadingPosition
+import com.opis365.viewer.ui.theme.Opis365Theme
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
@@ -162,125 +167,171 @@ fun PresentationViewer(
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                        )
-                        settings.apply {
-                            javaScriptEnabled = true
-                            blockNetworkLoads = true
-                            allowFileAccess = true
-                            allowContentAccess = false
-                            builtInZoomControls = true
-                            displayZoomControls = false
-                            useWideViewPort = true
-                            loadWithOverviewMode = true
-                            setSupportZoom(true)
-                            textZoom = 100
-                        }
-
-                        val gestureDetector = GestureDetector(
-                            ctx,
-                            object : GestureDetector.SimpleOnGestureListener() {
-                                override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                                    latestOnToggleImmersive()
-                                    return false
-                                }
-
-                                override fun onFling(
-                                    e1: MotionEvent?,
-                                    e2: MotionEvent,
-                                    velocityX: Float,
-                                    velocityY: Float,
-                                ): Boolean {
-                                    if (latestZoomRatio > 1.05f || e1 == null) return false
-                                    val dx = e2.x - e1.x
-                                    val dy = e2.y - e1.y
-                                    if (abs(dx) > 90f && abs(dx) > abs(dy) * 1.3f && abs(velocityX) > 250f) {
-                                        val nextIdx = if (dx < 0f) {
-                                            (latestSlideIndex + 1).coerceAtMost(slides.lastIndex)
-                                        } else {
-                                            (latestSlideIndex - 1).coerceAtLeast(0)
-                                        }
-                                        if (nextIdx != latestSlideIndex) {
-                                            currentSlideIndex = nextIdx
-                                        }
-                                        return true
-                                    }
-                                    return false
-                                }
-                            },
-                        )
-
-                        setOnTouchListener { _, event ->
-                            gestureDetector.onTouchEvent(event)
-                            false
-                        }
-
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                            ): Boolean {
-                                val url = request?.url ?: return true
-                                if (url.scheme == "http" || url.scheme == "https" || url.scheme == "mailto") {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, url))
-                                    }
-                                }
-                                return true
-                            }
-
-                            override fun onScaleChanged(view: WebView?, oldScale: Float, newScale: Float) {
-                                super.onScaleChanged(view, oldScale, newScale)
-                                if (baselineScale <= 0f) {
-                                    baselineScale = newScale
-                                }
-                                currentScale = newScale
-                            }
-
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                super.onPageFinished(view, url)
-                                view?.postDelayed({
-                                    @Suppress("DEPRECATION")
-                                    val s = view.scale
-                                    if (baselineScale <= 0f && s > 0f) {
-                                        baselineScale = s
-                                        currentScale = s
-                                    }
-                                    view.evaluateJavascript(
-                                        "window.opisShowSlide && window.opisShowSlide($latestSlideIndex);",
-                                        null,
+            if (LocalInspectionMode.current) {
+                val activeSlide = slides.getOrNull(currentSlideIndex)
+                val aspect = (presentation.slideWidthPt / presentation.slideHeightPt).coerceIn(1.0f, 2.2f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(if (isDarkSurface) Color(0xFF141414) else Color(0xFFE6E3DC))
+                        .padding(14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(aspect),
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color.White,
+                        shadowElevation = 6.dp,
+                    ) {
+                        Opis365Theme(readingTheme = ReadingTheme.LIGHT, useDynamicColor = false) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                activeSlide?.title?.let { title ->
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF1C1B18),
                                     )
-                                    val q = JSONObject.quote(latestSearchQuery.trim())
-                                    view.evaluateJavascript(
-                                        "window.opisHighlightQuery && window.opisHighlightQuery($q);",
-                                        null,
+                                }
+                                activeSlide?.blocks?.forEach { block ->
+                                    RenderDocBlock(
+                                        block = block,
+                                        fontScale = 0.50f,
+                                        searchQuery = searchQuery,
                                     )
-                                }, 140)
+                                }
                             }
                         }
-
-                        val baseUri = if (presentation.imageCacheDir.isNotBlank()) {
-                            Uri.fromFile(File(presentation.imageCacheDir)).toString().trimEnd('/') + "/"
-                        } else {
-                            "file:///"
-                        }
-                        loadDataWithBaseURL(baseUri, stageHtml, "text/html", "UTF-8", null)
-                        webViewRef = this
                     }
-                },
-                update = { wv ->
-                    wv.evaluateJavascript(
-                        "document.documentElement.style.setProperty('--desk-bg', '$deskBgHex');",
-                        null,
-                    )
-                },
-            )
+                }
+            } else {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
+                            settings.apply {
+                                javaScriptEnabled = true
+                                blockNetworkLoads = true
+                                allowFileAccess = true
+                                allowContentAccess = false
+                                builtInZoomControls = true
+                                displayZoomControls = false
+                                useWideViewPort = true
+                                loadWithOverviewMode = true
+                                setSupportZoom(true)
+                                textZoom = 100
+                            }
+
+                            val gestureDetector = GestureDetector(
+                                ctx,
+                                object : GestureDetector.SimpleOnGestureListener() {
+                                    override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                                        latestOnToggleImmersive()
+                                        return false
+                                    }
+
+                                    override fun onFling(
+                                        e1: MotionEvent?,
+                                        e2: MotionEvent,
+                                        velocityX: Float,
+                                        velocityY: Float,
+                                    ): Boolean {
+                                        if (latestZoomRatio > 1.05f || e1 == null) return false
+                                        val dx = e2.x - e1.x
+                                        val dy = e2.y - e1.y
+                                        if (abs(dx) > 90f && abs(dx) > abs(dy) * 1.3f && abs(velocityX) > 250f) {
+                                            val nextIdx = if (dx < 0f) {
+                                                (latestSlideIndex + 1).coerceAtMost(slides.lastIndex)
+                                            } else {
+                                                (latestSlideIndex - 1).coerceAtLeast(0)
+                                            }
+                                            if (nextIdx != latestSlideIndex) {
+                                                currentSlideIndex = nextIdx
+                                            }
+                                            return true
+                                        }
+                                        return false
+                                    }
+                                },
+                            )
+
+                            setOnTouchListener { _, event ->
+                                gestureDetector.onTouchEvent(event)
+                                false
+                            }
+
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                ): Boolean {
+                                    val url = request?.url ?: return true
+                                    if (url.scheme == "http" || url.scheme == "https" || url.scheme == "mailto") {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, url))
+                                        }
+                                    }
+                                    return true
+                                }
+
+                                override fun onScaleChanged(view: WebView?, oldScale: Float, newScale: Float) {
+                                    super.onScaleChanged(view, oldScale, newScale)
+                                    if (baselineScale <= 0f) {
+                                        baselineScale = newScale
+                                    }
+                                    currentScale = newScale
+                                }
+
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    super.onPageFinished(view, url)
+                                    view?.postDelayed({
+                                        @Suppress("DEPRECATION")
+                                        val s = view.scale
+                                        if (baselineScale <= 0f && s > 0f) {
+                                            baselineScale = s
+                                            currentScale = s
+                                        }
+                                        view.evaluateJavascript(
+                                            "window.opisShowSlide && window.opisShowSlide($latestSlideIndex);",
+                                            null,
+                                        )
+                                        val q = JSONObject.quote(latestSearchQuery.trim())
+                                        view.evaluateJavascript(
+                                            "window.opisHighlightQuery && window.opisHighlightQuery($q);",
+                                            null,
+                                        )
+                                    }, 140)
+                                }
+                            }
+
+                            val baseUri = if (presentation.imageCacheDir.isNotBlank()) {
+                                Uri.fromFile(File(presentation.imageCacheDir)).toString().trimEnd('/') + "/"
+                            } else {
+                                "file:///"
+                            }
+                            loadDataWithBaseURL(baseUri, stageHtml, "text/html", "UTF-8", null)
+                            webViewRef = this
+                        }
+                    },
+                    update = { wv ->
+                        wv.evaluateJavascript(
+                            "document.documentElement.style.setProperty('--desk-bg', '$deskBgHex');",
+                            null,
+                        )
+                    },
+                )
+            }
 
             ZoomResetPill(
                 scale = zoomRatio,
