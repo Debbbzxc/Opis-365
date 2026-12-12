@@ -30,13 +30,61 @@ import uniffi.opis_core.parseWordPrintDocument
 import uniffi.opis_core.searchPdfText
 import uniffi.opis_core.unlockPdfToPath
 import java.io.File
+import java.security.MessageDigest
 
 class RustDocumentEngine(private val context: Context) {
 
     private fun imageCacheDirFor(path: String): String {
-        val dir = File(context.cacheDir, "doc_media/${path.hashCode().toUInt()}")
+        val dir = File(context.cacheDir, "doc_media/${sha256Short(path)}")
         dir.mkdirs()
         return dir.absolutePath
+    }
+
+    private fun sha256Short(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return digest.take(6).joinToString("") { "%02x".format(it) }
+    }
+
+    fun deleteUnlockedPdf(path: String) {
+        val target = File(path)
+        val unlockedDir = File(context.cacheDir, "unlocked_pdfs")
+        if (isWithinDirectory(target, unlockedDir) &&
+            runCatching { target.canonicalFile != unlockedDir.canonicalFile }.getOrDefault(false)
+        ) {
+            runCatching { target.delete() }
+        }
+    }
+
+    suspend fun pruneCaches(maxAgeMillis: Long = 7L * 24 * 60 * 60 * 1000) = withContext(Dispatchers.IO) {
+        val cutoff = System.currentTimeMillis() - maxAgeMillis
+
+        val unlockedDir = File(context.cacheDir, "unlocked_pdfs")
+        unlockedDir.listFiles()?.forEach { entry ->
+            runCatching { entry.deleteRecursively() }
+        }
+
+        val openedDir = File(context.cacheDir, "opened_docs")
+        openedDir.listFiles()?.forEach { entry ->
+            if (entry.lastModified() < cutoff) {
+                runCatching { entry.deleteRecursively() }
+            }
+        }
+
+        val mediaDir = File(context.cacheDir, "doc_media")
+        mediaDir.listFiles()?.forEach { entry ->
+            if (entry.isDirectory) {
+                entry.listFiles()?.forEach { child ->
+                    if (child.lastModified() < cutoff) {
+                        runCatching { child.deleteRecursively() }
+                    }
+                }
+                if (entry.listFiles().isNullOrEmpty()) {
+                    runCatching { entry.delete() }
+                }
+            } else if (entry.lastModified() < cutoff) {
+                runCatching { entry.delete() }
+            }
+        }
     }
 
     suspend fun detect(path: String, mimeHint: String?): DocumentFormat = withContext(Dispatchers.IO) {

@@ -10,6 +10,7 @@ import android.print.PrintAttributes
 import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -26,6 +27,7 @@ import com.opis365.viewer.ui.viewer.ViewerScreen
 import com.opis365.viewer.ui.viewer.ViewerViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -34,7 +36,6 @@ class ViewerActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_FROM_HOME = "com.opis365.viewer.EXTRA_FROM_HOME"
-        const val EXTRA_FALLBACK_PATH = "com.opis365.viewer.EXTRA_FALLBACK_PATH"
     }
 
     private val app: OpisApplication by lazy { application as OpisApplication }
@@ -94,27 +95,59 @@ class ViewerActivity : ComponentActivity() {
 
     private fun shareLocalFile(path: String, mimeType: String) {
         val src = File(path)
-        if (!src.exists()) return
+        if (!src.exists()) {
+            Toast.makeText(this, "File is not available to share.", Toast.LENGTH_SHORT).show()
+            return
+        }
         lifecycleScope.launch(Dispatchers.IO) {
-            val shareDir = File(cacheDir, "opened_docs").apply { mkdirs() }
-            val shareFile = if (src.parentFile == shareDir) src else {
-                File(shareDir, src.name).also { src.copyTo(it, overwrite = true) }
+            val shareIntentResult = runCatching {
+                val canonicalSrc = src.canonicalFile
+                val openedDir = File(cacheDir, "opened_docs").apply { mkdirs() }.canonicalFile
+                val unlockedDir = File(cacheDir, "unlocked_pdfs").canonicalFile
+                val parent = canonicalSrc.parentFile
+                val shareFile = if (parent == openedDir || parent == unlockedDir) {
+                    canonicalSrc
+                } else {
+                    File(openedDir, canonicalSrc.name).also { canonicalSrc.copyTo(it, overwrite = true) }
+                }
+                val uri = FileProvider.getUriForFile(
+                    this@ViewerActivity,
+                    "${packageName}.fileprovider",
+                    shareFile,
+                )
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = mimeType
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                Intent.createChooser(sendIntent, "Share ${canonicalSrc.name}")
             }
-            val uri = FileProvider.getUriForFile(
-                this@ViewerActivity,
-                "${packageName}.fileprovider",
-                shareFile,
-            )
-            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                type = mimeType
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            withContext(Dispatchers.Main) {
+                shareIntentResult.onSuccess { chooser ->
+                    runCatching { startActivity(chooser) }.onFailure {
+                        Toast.makeText(
+                            this@ViewerActivity,
+                            "Unable to open share sheet.",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }.onFailure {
+                    Toast.makeText(
+                        this@ViewerActivity,
+                        "Unable to share file.",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
             }
-            startActivity(Intent.createChooser(sendIntent, "Share ${src.name}"))
         }
     }
 
     private fun printPdfFile(path: String, jobName: String) {
+        val sourceFile = File(path)
+        if (!sourceFile.exists() || !sourceFile.canRead()) {
+            Toast.makeText(this, "Source PDF file is unavailable for printing.", Toast.LENGTH_SHORT).show()
+            return
+        }
         val printManager = getSystemService(Context.PRINT_SERVICE) as PrintManager
         val adapter = object : PrintDocumentAdapter() {
             override fun onLayout(
@@ -140,15 +173,42 @@ class ViewerActivity : ComponentActivity() {
                 cancellationSignal: CancellationSignal?,
                 callback: WriteResultCallback,
             ) {
+                val src = File(path)
+                if (!src.exists() || !src.canRead()) {
+                    callback.onWriteFailed("Source PDF file is unavailable.")
+                    return
+                }
+                if (cancellationSignal?.isCanceled == true) {
+                    callback.onWriteCancelled()
+                    return
+                }
                 try {
-                    FileInputStream(File(path)).use { input ->
+                    FileInputStream(src).use { input ->
                         FileOutputStream(destination.fileDescriptor).use { output ->
-                            input.copyTo(output)
+                            val buffer = ByteArray(16 * 1024)
+                            while (true) {
+                                if (cancellationSignal?.isCanceled == true) {
+                                    callback.onWriteCancelled()
+                                    return
+                                }
+                                val bytesRead = input.read(buffer)
+                                if (bytesRead < 0) break
+                                output.write(buffer, 0, bytesRead)
+                            }
+                            output.flush()
                         }
                     }
-                    callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+                    if (cancellationSignal?.isCanceled == true) {
+                        callback.onWriteCancelled()
+                    } else {
+                        callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+                    }
                 } catch (e: Exception) {
-                    callback.onWriteFailed(e.message)
+                    if (cancellationSignal?.isCanceled == true) {
+                        callback.onWriteCancelled()
+                    } else {
+                        callback.onWriteFailed(e.message)
+                    }
                 }
             }
         }

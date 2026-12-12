@@ -125,7 +125,11 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
-    implementation("net.java.dev.jna:jna:5.16.0@aar")
+    implementation(libs.jna) {
+        artifact {
+            type = "aar"
+        }
+    }
 
     testImplementation(libs.junit)
 }

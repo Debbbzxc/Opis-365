@@ -2,6 +2,7 @@ package com.opis365.viewer.ui.viewer
 
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -14,8 +15,11 @@ import com.opis365.viewer.data.ResolvedDocumentFile
 import com.opis365.viewer.data.RustDocumentEngine
 import com.opis365.viewer.data.SavedReadingPosition
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -59,15 +63,19 @@ class ViewerViewModel(
     )
 
     private var resolvedFile: ResolvedDocumentFile? = null
+    private var activeUnlockedPdfPath: String? = null
     private var loadJob: Job? = null
     private var hasInitialized = false
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun openFromIntent(intent: Intent?, forceReload: Boolean = false) {
         if (hasInitialized && !forceReload) return
         hasInitialized = true
 
         loadJob?.cancel()
-        destroyContentHandles(_uiState.value)
+        val previousState = _uiState.value
+        val unlockedToDelete = activeUnlockedPdfPath
+        activeUnlockedPdfPath = null
 
         val safeIntent = intent ?: run {
             _currentUriString.value = null
@@ -76,11 +84,12 @@ class ViewerViewModel(
                 title = "No document provided",
                 detail = "Choose a file from Opis 365 or tap a file in another app and select Open with Opis 365.",
             )
+            cleanupPreviousDocument(previousState, unlockedToDelete)
             return
         }
 
-        @Suppress("DEPRECATION")
-        val uri: Uri? = safeIntent.data ?: safeIntent.getParcelableExtra(Intent.EXTRA_STREAM)
+        val uri: Uri? = safeIntent.data
+            ?: IntentCompat.getParcelableExtra(safeIntent, Intent.EXTRA_STREAM, Uri::class.java)
         if (uri == null) {
             _currentUriString.value = null
             resolvedFile = null
@@ -88,24 +97,27 @@ class ViewerViewModel(
                 title = "No document provided",
                 detail = "Choose a file from Opis 365 or tap a file in another app and select Open with Opis 365.",
             )
+            cleanupPreviousDocument(previousState, unlockedToDelete)
             return
         }
 
         _launchedExternally.value = !safeIntent.getBooleanExtra(ViewerActivity.EXTRA_FROM_HOME, false)
-        val fallbackPath = safeIntent.getStringExtra(ViewerActivity.EXTRA_FALLBACK_PATH)
         val mimeHint = safeIntent.type
         _currentUriString.value = uri.toString()
         resolvedFile = null
         _uiState.value = ViewerUiState.Loading(uri.lastPathSegment?.substringAfterLast('/') ?: "document")
+        cleanupPreviousDocument(previousState, unlockedToDelete)
 
         loadJob = viewModelScope.launch {
             var openedContent: LoadedDocumentContent? = null
+            var detectedFormat: DocumentFormat? = null
             try {
-                val resolved = repository.resolveUriToLocalFile(uri, mimeHint, fallbackPath)
+                val resolved = repository.resolveUriToLocalFile(uri, mimeHint)
                 resolvedFile = resolved
                 _uiState.value = ViewerUiState.Loading(resolved.displayName)
 
                 val meta = engine.inspectMeta(resolved.localPath, resolved.mimeType)
+                detectedFormat = meta.format
                 val readyContent: LoadedDocumentContent = when (meta.format) {
                     DocumentFormat.PDF -> {
                         val info = engine.loadPdfInfo(resolved.localPath)
@@ -160,15 +172,22 @@ class ViewerViewModel(
                     initialPosition = savedPos,
                 )
             } catch (ce: CancellationException) {
-                destroyHandles(openedContent)
+                cleanupHandlesAsync(openedContent)
                 throw ce
             } catch (_: OpisException.PasswordRequired) {
-                destroyHandles(openedContent)
-                _uiState.value = ViewerUiState.PasswordPrompt(
-                    fileName = resolvedFile?.displayName ?: "Document",
-                )
+                cleanupHandlesAsync(openedContent)
+                if (detectedFormat == DocumentFormat.PDF) {
+                    _uiState.value = ViewerUiState.PasswordPrompt(
+                        fileName = resolvedFile?.displayName ?: "Document",
+                    )
+                } else {
+                    _uiState.value = ViewerUiState.Error(
+                        title = "Encrypted document not supported",
+                        detail = "Password-protected Office and OpenDocument files cannot be decrypted yet.",
+                    )
+                }
             } catch (e: Exception) {
-                destroyHandles(openedContent)
+                cleanupHandlesAsync(openedContent)
                 _uiState.value = ViewerUiState.Error(
                     title = "Unable to open document",
                     detail = e.localizedMessage ?: "The file may be damaged or inaccessible.",
@@ -188,6 +207,11 @@ class ViewerViewModel(
         loadJob = viewModelScope.launch {
             try {
                 val (unlockedPath, info) = engine.unlockPdf(resolved.localPath, password)
+                val previousUnlocked = activeUnlockedPdfPath
+                activeUnlockedPdfPath = unlockedPath
+                if (previousUnlocked != null && previousUnlocked != unlockedPath) {
+                    cleanupScope.launch { engine.deleteUnlockedPdf(previousUnlocked) }
+                }
                 val finalMeta = info.metadata.copy(fileName = resolved.displayName)
                 val savedPos = repository.getSavedPosition(resolved.uriString)
                 repository.recordOpenedDocument(resolved, finalMeta)
@@ -251,12 +275,27 @@ class ViewerViewModel(
 
     override fun onCleared() {
         loadJob?.cancel()
-        destroyContentHandles(_uiState.value)
+        val previousState = _uiState.value
+        val unlockedToDelete = activeUnlockedPdfPath
+        activeUnlockedPdfPath = null
+        cleanupPreviousDocument(previousState, unlockedToDelete)
         super.onCleared()
     }
 
-    private fun destroyContentHandles(state: ViewerUiState) {
-        destroyHandles((state as? ViewerUiState.Ready)?.content)
+    private fun cleanupPreviousDocument(previousState: ViewerUiState, unlockedPdfPath: String?) {
+        val previousContent = (previousState as? ViewerUiState.Ready)?.content
+        if (previousContent == null && unlockedPdfPath == null) return
+        cleanupScope.launch {
+            destroyHandles(previousContent)
+            unlockedPdfPath?.let { engine.deleteUnlockedPdf(it) }
+        }
+    }
+
+    private fun cleanupHandlesAsync(content: LoadedDocumentContent?) {
+        if (content == null) return
+        cleanupScope.launch {
+            destroyHandles(content)
+        }
     }
 
     private fun destroyHandles(content: LoadedDocumentContent?) {

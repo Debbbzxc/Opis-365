@@ -2,6 +2,7 @@ package com.opis365.viewer.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
@@ -12,6 +13,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -22,6 +24,7 @@ import uniffi.opis_core.DocumentFormat
 import uniffi.opis_core.DocumentMetadata
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.security.MessageDigest
 
 private val Context.opisDataStore: DataStore<Preferences> by preferencesDataStore(name = "opis365_prefs")
@@ -83,17 +86,22 @@ class DocumentRepository(private val context: Context) {
     suspend fun resolveUriToLocalFile(
         uri: Uri,
         intentMimeType: String?,
-        fallbackPath: String? = null,
     ): ResolvedDocumentFile = withContext(Dispatchers.IO) {
-        if (uri.scheme == "file" && uri.path != null) {
+        if (uri.scheme.equals("file", ignoreCase = true) && !uri.path.isNullOrBlank()) {
             val f = File(uri.path!!)
+            val isDebugBuild = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            val privateDirs = listOfNotNull(context.dataDir, context.filesDir, context.cacheDir)
+            val debugSamplesDir = File(context.filesDir, "debug_samples")
+            if (!isFileUriAccessAllowed(f, privateDirs, debugSamplesDir, isDebugBuild)) {
+                throw SecurityException("Access to private application files is not permitted.")
+            }
             if (f.exists() && f.canRead()) {
                 val ext = f.extension.lowercase()
                 val mime = intentMimeType
                     ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
                     ?: "application/octet-stream"
                 return@withContext ResolvedDocumentFile(
-                    localPath = f.absolutePath,
+                    localPath = f.canonicalPath,
                     displayName = f.name,
                     sizeBytes = f.length(),
                     mimeType = mime,
@@ -122,7 +130,7 @@ class DocumentRepository(private val context: Context) {
         var displayName = queryDisplayName(uri)
             ?: uri.lastPathSegment?.substringAfterLast('/')
             ?: "Document"
-        var reportedSize = queryFileSize(uri)
+        val reportedSize = queryFileSize(uri)
 
         if (!displayName.contains('.')) {
             val ext = extensionForMime(mime)
@@ -132,29 +140,61 @@ class DocumentRepository(private val context: Context) {
         }
 
         val cacheDir = File(context.cacheDir, "opened_docs").apply { mkdirs() }
-        val sanitized = displayName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val safeName = sanitizeAndTruncateFilename(displayName)
         val hash = sha256Short(uri.toString())
-        val targetFile = File(cacheDir, "${hash}_$sanitized")
+        val targetFile = File(cacheDir, "${hash}_$safeName")
+        val tempFile = File(cacheDir, "${targetFile.name}.${System.nanoTime()}.tmp")
 
+        var committed = false
         try {
             context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(targetFile).use { output ->
+                FileOutputStream(tempFile).use { output ->
                     input.copyTo(output, bufferSize = 64 * 1024)
                 }
             } ?: throw IllegalStateException("Unable to open stream for URI")
+
+            if (!tempFile.renameTo(targetFile)) {
+                if (targetFile.exists()) {
+                    targetFile.delete()
+                }
+                if (!tempFile.renameTo(targetFile)) {
+                    throw IOException("Unable to finalize cached file ${targetFile.name}")
+                }
+            }
+            committed = true
         } catch (e: Exception) {
-            if (fallbackPath != null && File(fallbackPath).exists()) {
-                val fb = File(fallbackPath)
-                return@withContext ResolvedDocumentFile(
-                    localPath = fb.absolutePath,
-                    displayName = displayName,
-                    sizeBytes = fb.length(),
-                    mimeType = mime,
-                    uriString = uri.toString(),
-                    isPersistable = false,
-                )
+            if (e is CancellationException) throw e
+            val recentMatch = findRecentByUri(uri.toString())
+            val fbPath = recentMatch?.cachedFallbackPath
+            if (fbPath != null) {
+                val fb = File(fbPath)
+                val isDebugBuild = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                val recentCacheDir = File(context.filesDir, "recent_cache")
+                val debugSamplesDir = File(context.filesDir, "debug_samples")
+                val allowedFallback = isWithinDirectory(fb, recentCacheDir) ||
+                    (isDebugBuild && isWithinDirectory(fb, debugSamplesDir))
+                if (allowedFallback && fb.isFile && fb.canRead()) {
+                    val restoredName = recentMatch.displayName.ifBlank { displayName }
+                    val restoredMime = if (mime == "application/octet-stream" && recentMatch.mimeType.isNotBlank()) {
+                        recentMatch.mimeType
+                    } else {
+                        mime
+                    }
+                    return@withContext ResolvedDocumentFile(
+                        localPath = fb.canonicalPath,
+                        displayName = restoredName,
+                        sizeBytes = fb.length(),
+                        mimeType = restoredMime,
+                        uriString = uri.toString(),
+                        isPersistable = false,
+                    )
+                }
             }
             throw e
+        } finally {
+            if (!committed) {
+                runCatching { tempFile.delete() }
+            }
         }
 
         val finalSize = if (targetFile.length() > 0L) targetFile.length() else reportedSize
@@ -185,6 +225,7 @@ class DocumentRepository(private val context: Context) {
             null
         }
 
+        var evictedFallbackPaths: List<String> = emptyList()
         context.opisDataStore.edit { prefs ->
             val current = prefs[Keys.RECENTS]?.let {
                 runCatching { json.decodeFromString<List<RecentDocument>>(it) }.getOrNull()
@@ -208,8 +249,21 @@ class DocumentRepository(private val context: Context) {
                 lastSheetIndex = existing?.lastSheetIndex ?: 0,
             )
             current.add(0, entry)
-            val trimmed = current.take(40)
-            prefs[Keys.RECENTS] = json.encodeToString(trimmed)
+            val trimResult = trimRecentDocuments(current)
+            evictedFallbackPaths = trimResult.evicted.mapNotNull { it.cachedFallbackPath }
+            prefs[Keys.RECENTS] = json.encodeToString(trimResult.kept)
+        }
+
+        if (evictedFallbackPaths.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                val recentCacheDir = File(context.filesDir, "recent_cache")
+                evictedFallbackPaths.forEach { path ->
+                    val candidate = File(path)
+                    if (isWithinDirectory(candidate, recentCacheDir)) {
+                        runCatching { candidate.delete() }
+                    }
+                }
+            }
         }
     }
 
@@ -260,6 +314,7 @@ class DocumentRepository(private val context: Context) {
 
     suspend fun seedDebugDocuments(entries: List<RecentDocument>) {
         if (entries.isEmpty()) return
+        var evictedFallbackPaths: List<String> = emptyList()
         context.opisDataStore.edit { prefs ->
             val current = prefs[Keys.RECENTS]?.let {
                 runCatching { json.decodeFromString<List<RecentDocument>>(it) }.getOrNull()
@@ -272,8 +327,21 @@ class DocumentRepository(private val context: Context) {
                     existingUris += entry.uriString
                 }
             }
-            prefs[Keys.RECENTS] = json.encodeToString(current.take(40))
+            val trimResult = trimRecentDocuments(current)
+            evictedFallbackPaths = trimResult.evicted.mapNotNull { it.cachedFallbackPath }
+            prefs[Keys.RECENTS] = json.encodeToString(trimResult.kept)
             prefs[Keys.DEBUG_SAMPLES_SEEDED] = true
+        }
+        if (evictedFallbackPaths.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                val recentCacheDir = File(context.filesDir, "recent_cache")
+                evictedFallbackPaths.forEach { path ->
+                    val candidate = File(path)
+                    if (isWithinDirectory(candidate, recentCacheDir)) {
+                        runCatching { candidate.delete() }
+                    }
+                }
+            }
         }
     }
 
@@ -290,17 +358,32 @@ class DocumentRepository(private val context: Context) {
     }
 
     suspend fun removeRecent(uriString: String) {
+        var pathToDelete: String? = null
         context.opisDataStore.edit { prefs ->
             val current = prefs[Keys.RECENTS]?.let {
                 runCatching { json.decodeFromString<List<RecentDocument>>(it) }.getOrNull()
             }.orEmpty()
             val removed = current.find { it.uriString == uriString }
-            removed?.cachedFallbackPath?.let { path ->
-                runCatching { File(path).delete() }
-            }
+            pathToDelete = removed?.cachedFallbackPath
             val updated = current.filterNot { it.uriString == uriString }
             prefs[Keys.RECENTS] = json.encodeToString(updated)
         }
+        pathToDelete?.let { path ->
+            withContext(Dispatchers.IO) {
+                val file = File(path)
+                val recentCacheDir = File(context.filesDir, "recent_cache")
+                if (isWithinDirectory(file, recentCacheDir)) {
+                    runCatching { file.delete() }
+                }
+            }
+        }
+    }
+
+    private suspend fun findRecentByUri(uriString: String): RecentDocument? {
+        val raw = context.opisDataStore.data.first()[Keys.RECENTS] ?: return null
+        return runCatching { json.decodeFromString<List<RecentDocument>>(raw) }
+            .getOrNull()
+            ?.find { it.uriString == uriString }
     }
 
     private fun queryDisplayName(uri: Uri): String? {
@@ -353,6 +436,65 @@ class DocumentRepository(private val context: Context) {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
         return digest.take(6).joinToString("") { "%02x".format(it) }
     }
+}
+
+internal data class RecentTrimResult(
+    val kept: List<RecentDocument>,
+    val evicted: List<RecentDocument>,
+)
+
+internal fun isWithinDirectory(candidate: File, directory: File): Boolean {
+    return runCatching {
+        candidate.canonicalFile.toPath().startsWith(directory.canonicalFile.toPath())
+    }.getOrDefault(false)
+}
+
+internal fun isFileUriAccessAllowed(
+    file: File,
+    privateDirs: List<File>,
+    debugSamplesDir: File?,
+    isDebugBuild: Boolean,
+): Boolean {
+    if (isDebugBuild && debugSamplesDir != null && isWithinDirectory(file, debugSamplesDir)) {
+        return true
+    }
+    return privateDirs.none { dir -> isWithinDirectory(file, dir) }
+}
+
+internal fun sanitizeAndTruncateFilename(displayName: String, maxStemLength: Int = 100): String {
+    val trimmed = displayName.trim()
+    if (trimmed.isEmpty() || trimmed == "." || trimmed == "..") {
+        return "document"
+    }
+    val sanitized = trimmed.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+    if (sanitized.isBlank() || sanitized == "." || sanitized == "..") {
+        return "document"
+    }
+    val lastDot = sanitized.lastIndexOf('.')
+    return if (lastDot > 0 && lastDot < sanitized.length - 1) {
+        val ext = sanitized.substring(lastDot)
+        val stem = sanitized.substring(0, lastDot).take(maxStemLength).let {
+            if (it.isEmpty() || it == "." || it == "..") "document" else it
+        }
+        "$stem$ext"
+    } else {
+        sanitized.take(maxStemLength).let {
+            if (it.isEmpty() || it == "." || it == "..") "document" else it
+        }
+    }
+}
+
+internal fun trimRecentDocuments(
+    entries: List<RecentDocument>,
+    maxTotal: Int = 40,
+): RecentTrimResult {
+    val (pinned, unpinned) = entries.partition { it.isPinned }
+    val unpinnedSorted = unpinned.sortedByDescending { it.lastOpenedMillis }
+    val unpinnedQuota = (maxTotal - pinned.size).coerceAtLeast(0)
+    val keptUnpinned = unpinnedSorted.take(unpinnedQuota)
+    val evicted = unpinnedSorted.drop(unpinnedQuota)
+    val kept = pinned.sortedByDescending { it.lastOpenedMillis } + keptUnpinned
+    return RecentTrimResult(kept = kept, evicted = evicted)
 }
 
 fun DocumentFormat.shortBadge(): String = when (this) {

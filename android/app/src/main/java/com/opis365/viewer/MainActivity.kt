@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.opis365.viewer.data.AppPreferences
@@ -25,7 +26,7 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
         if (uri != null) {
-            launchViewer(uri, contentResolver.getType(uri), fallbackPath = null)
+            launchViewer(uri, contentResolver.getType(uri))
         }
     }
 
@@ -74,19 +75,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openRecent(doc: RecentDocument) {
-        val uri = Uri.parse(doc.uriString)
-        launchViewer(uri, doc.mimeType, doc.cachedFallbackPath)
+        val uri = doc.uriString.toUri()
+        launchViewer(uri, doc.mimeType)
     }
 
-    private fun launchViewer(uri: Uri, mimeType: String?, fallbackPath: String?) {
+    private fun launchViewer(uri: Uri, mimeType: String?) {
         val intent = Intent(this, ViewerActivity::class.java).apply {
             action = Intent.ACTION_VIEW
             setDataAndType(uri, mimeType ?: "*/*")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             putExtra(ViewerActivity.EXTRA_FROM_HOME, true)
-            if (fallbackPath != null) {
-                putExtra(ViewerActivity.EXTRA_FALLBACK_PATH, fallbackPath)
-            }
         }
         startActivity(intent)
     }
