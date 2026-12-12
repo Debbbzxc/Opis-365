@@ -1,15 +1,14 @@
-# Opis 365 v1.1.0
+# Opis 365 v1.1.1
 
 **Opis 365** is an **Android document viewer supporting multiple file types for reading/previewing with no editing overhead**. Built offline-first with Jetpack Compose and a native Rust parsing engine (`opis-core`), it opens PDFs, Word documents, spreadsheets, presentations, Markdown, and plain or structured text files locally on your device—with no user account, no cloud sync, and zero declared Android permissions.
 
-## What's New in v1.1.0
+## What's New in v1.1.1
 
-- **Legacy `.doc` (Word 97–2003) Support:** Added native OLE/CFB `.doc` parsing inside `opis-core` along with `application/msword` and `.doc` Android intent filters for **Open with Opis 365**.
-- **High-Fidelity Word Print Layout & Mobile View:** Rewrote the modular `.docx`/`.odt` layout engine for improved fidelity across styles, tables, math, and embedded images, added a one-tap **Mobile View** toggle with adjustable reading text scale (`80%`–`180%`), and bundled OFL-1.1 metric-compatible fonts (`Carlito`, `Caladea`, `Liberation Sans/Serif/Mono`).
-- **Richly Styled Spreadsheet Viewer:** Added styling support for `.xlsx` and `.ods` workbooks, including cell background and text colors, borders, typography, alignment, number formatting, merged cells, column widths, row heights, and frozen header rows.
-- **High-Fidelity Presentation Canvas:** Rebuilt `.pptx` and `.odp` rendering into an aspect-ratio-preserving HTML slide canvas with theme colors, shapes, layouts, embedded images, filmstrip scrubbing, and speaker notes.
-- **~76% Smaller Release APK:** Enabled R8 code minification and resource shrinking, reducing `app-release.apk` from `53.34 MB` (`v1.0.0`) to `12.77 MB` (`v1.1.0`).
-- **Lifecycle Stability & Streamlined Appearance:** Introduced `ViewerViewModel` to preserve open documents across configuration changes and cleanly release native handles, and streamlined Appearance settings (`System`, `Light`, `Dark`) to surface relevant controls per viewer.
+- **Hardened WebView Virtual Origin:** Migrated Word Print Layout and Presentation viewers to a sandboxed virtual origin (`https://appassets.androidplatform.net/`), disabling `file://` and arbitrary network access, serving bundled fonts and extracted media through path-validated handlers, and blocking unsafe link schemes (`javascript:`, `file:`, `content:`, `intent:`).
+- **Rust Core (`opis-core`) Security & Reliability:** Added HTML, URL, and font-face sanitization, streaming ZIP decompression caps (32 MB XML/text, 20 MB media), cycle detection for PDF outline traversal, UniFFI Android cleaner support (`android_cleaner = true`) for reliable native resource cleanup, and portable Android NDK build script discovery.
+- **URI, File & Cache Hardening:** Blocked `file://` access to private app directories, disabled Android backup (`allowBackup="false"`), switched opened/fallback document caching to atomic temp-file writes with filename sanitization and truncation, added periodic cache pruning and unlocked-PDF cleanup, fixed `OpenDocument` persistable URI permissions and internal viewer intent extras, and added clear error states for expired URI permissions.
+- **Viewer Stability, Accessibility & Lint Fixes:** Improved state and zoom tracking (`WebViewScaleState`) across native and WebView viewers, fixed presentation deck/theme updates, moved file sharing off the main thread, added cancellation-aware PDF printing, centralized strings and accessibility content descriptions in `strings.xml`, and resolved Android Lint warnings (`LocalResources`, KTX `toUri`, `PluralsCandidate`).
+- **Expanded Test Coverage:** Added Android unit tests (`DocumentRepositoryHelpersTest`, `ModelsAndFormatsTest`) and Rust tests covering ZIP limits, sanitization, and cyclic PDF outlines.
 
 ## Supported Formats
 
@@ -33,6 +32,6 @@
 
 ## Verification
 
-- **File:** `app-release.apk` (`12.77 MB` / `13,389,796` bytes)
-- **APK SHA-256:** `37F0C5CDF3D73302AAA8C2EB3ABB9A347B31883EE2EB64BECBBB36031E0B5AD4`
+- **File:** `app-release.apk` (`12.82 MB` / `13,439,560` bytes)
+- **APK SHA-256:** `6233FFF8B40175E12046BFDE530CE2E328088D04C9440F9909351B42D4C33717`
 - **Signing Certificate SHA-256:** `43502068094be35b5be4d62dcdbe5c1db60a633b061879019fa3cdd664acd5a8`

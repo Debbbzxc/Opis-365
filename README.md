@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/Debbbzxc/Opis-365/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.1.0-2A5C82?style=for-the-badge" alt="Release v1.1.0" />
+    <img src="https://img.shields.io/badge/Release-v1.1.1-2A5C82?style=for-the-badge" alt="Release v1.1.1" />
   </a>
   <img src="https://img.shields.io/badge/Android-10%2B%20(API%2029)-4A6B5D?style=for-the-badge" alt="Android 10+ (API 29)" />
   <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-2A5C82?style=for-the-badge" alt="Jetpack Compose" />
@@ -176,7 +176,7 @@ Opis 365/
 ├── docs/
 │   ├── assets/                           # README banner and store badges (SVG)
 │   └── screenshots/                      # Compose Preview screenshots
-├── RELEASE_NOTES.md                      # v1.1.0 release summary and verification hashes
+├── RELEASE_NOTES.md                      # v1.1.1 release summary and verification hashes
 └── README.md
 ```
 
@@ -216,14 +216,14 @@ Click the **Get it on Obtainium** badge at the top of this page to add the repos
    ```
 3. Obtainium tracks GitHub Releases automatically and notifies you when updates are published.
 
-### Release Verification (`v1.1.0`)
+### Release Verification (`v1.1.1`)
 
 Verify the integrity and signing identity of `app-release.apk` before installing:
 
 | Property | Value |
 | :--- | :--- |
-| **File** | `app-release.apk` (`12.77 MB` / `13,389,796` bytes) |
-| **APK SHA-256** | `37F0C5CDF3D73302AAA8C2EB3ABB9A347B31883EE2EB64BECBBB36031E0B5AD4` |
+| **File** | `app-release.apk` (`12.82 MB` / `13,439,560` bytes) |
+| **APK SHA-256** | `6233FFF8B40175E12046BFDE530CE2E328088D04C9440F9909351B42D4C33717` |
 | **Signing Certificate SHA-256** | `43502068094be35b5be4d62dcdbe5c1db60a633b061879019fa3cdd664acd5a8` |
 
 ---
@@ -291,4 +291,4 @@ Opis 365 declares **zero `<uses-permission>` entries** in `android/app/src/main/
 
 ## Release Notes
 
-See [RELEASE_NOTES.md](RELEASE_NOTES.md) for detailed `v1.1.0` highlights and verification metadata.
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for detailed `v1.1.1` highlights and verification metadata.
