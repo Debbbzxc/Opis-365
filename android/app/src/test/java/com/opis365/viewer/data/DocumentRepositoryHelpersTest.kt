@@ -151,4 +151,34 @@ class DocumentRepositoryHelpersTest {
         assertTrue(result.kept.all { it.isPinned })
         assertEquals(listOf("content://unpinned/latest"), result.evicted.map { it.uriString })
     }
+
+    @Test
+    fun copyToFallbackCache_preservesExistingFileWhenAlreadyInRecentCache() {
+        val recentCacheDir = tempFolder.newFolder("recent_cache")
+        val existingFile = File(recentCacheDir, "abc123_report.pdf").apply {
+            writeText("persisted-pdf-bytes")
+        }
+
+        val result = copyToFallbackCache(existingFile, recentCacheDir)
+        assertEquals(existingFile.canonicalFile, result)
+        assertTrue(existingFile.exists())
+        assertEquals("persisted-pdf-bytes", existingFile.readText())
+        assertTrue(recentCacheDir.listFiles()?.none { it.name.endsWith(".tmp") } == true)
+    }
+
+    @Test
+    fun copyToFallbackCache_copiesFromExternalCacheAtomically() {
+        val openedDir = tempFolder.newFolder("opened_docs")
+        val recentCacheDir = tempFolder.newFolder("recent_cache")
+        val sourceFile = File(openedDir, "abc123_memo.docx").apply {
+            writeText("docx-content")
+        }
+
+        val result = copyToFallbackCache(sourceFile, recentCacheDir)
+        val expectedDest = File(recentCacheDir, "abc123_memo.docx").canonicalFile
+        assertEquals(expectedDest, result)
+        assertTrue(expectedDest.exists())
+        assertEquals("docx-content", expectedDest.readText())
+        assertTrue(recentCacheDir.listFiles()?.none { it.name.endsWith(".tmp") } == true)
+    }
 }

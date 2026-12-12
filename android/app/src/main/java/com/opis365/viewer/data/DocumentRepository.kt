@@ -123,7 +123,7 @@ class DocumentRepository(private val context: Context) {
         } catch (_: Throwable) {
         }
 
-        val mime = context.contentResolver.getType(uri)
+        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
             ?: intentMimeType
             ?: "application/octet-stream"
 
@@ -214,12 +214,8 @@ class DocumentRepository(private val context: Context) {
     ) {
         val permanentFallback = if (!resolved.isPersistable && resolved.sizeBytes <= 25 * 1024 * 1024) {
             withContext(Dispatchers.IO) {
-                val dir = File(context.filesDir, "recent_cache").apply { mkdirs() }
-                val dest = File(dir, File(resolved.localPath).name)
-                runCatching {
-                    File(resolved.localPath).copyTo(dest, overwrite = true)
-                    dest.absolutePath
-                }.getOrNull()
+                val dir = File(context.filesDir, "recent_cache")
+                copyToFallbackCache(File(resolved.localPath), dir)?.absolutePath
             }
         } else {
             null
@@ -442,6 +438,42 @@ internal data class RecentTrimResult(
     val kept: List<RecentDocument>,
     val evicted: List<RecentDocument>,
 )
+
+internal fun copyToFallbackCache(src: File, cacheDir: File): File? {
+    if (!src.isFile || !src.canRead()) return null
+    return runCatching {
+        val canonicalCacheDir = cacheDir.apply { mkdirs() }.canonicalFile
+        val canonicalSrc = src.canonicalFile
+        val dest = File(canonicalCacheDir, canonicalSrc.name).canonicalFile
+        if (!isWithinDirectory(dest, canonicalCacheDir)) return@runCatching null
+        if (canonicalSrc == dest) {
+            return@runCatching dest
+        }
+        val tempFile = File(canonicalCacheDir, "${dest.name}.${System.nanoTime()}.tmp")
+        var committed = false
+        try {
+            canonicalSrc.inputStream().use { input ->
+                FileOutputStream(tempFile).use { output ->
+                    input.copyTo(output, bufferSize = 64 * 1024)
+                }
+            }
+            if (!tempFile.renameTo(dest)) {
+                if (dest.exists()) {
+                    dest.delete()
+                }
+                if (!tempFile.renameTo(dest)) {
+                    throw IOException("Unable to finalize fallback cache file ${dest.name}")
+                }
+            }
+            committed = true
+            dest
+        } finally {
+            if (!committed) {
+                runCatching { tempFile.delete() }
+            }
+        }
+    }.getOrNull()
+}
 
 internal fun isWithinDirectory(candidate: File, directory: File): Boolean {
     return runCatching {

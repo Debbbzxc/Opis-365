@@ -26,7 +26,14 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
         if (uri != null) {
-            launchViewer(uri, contentResolver.getType(uri))
+            runCatching {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            val mime = runCatching { contentResolver.getType(uri) }.getOrNull()
+            launchViewer(uri, mime)
         }
     }
 
@@ -82,9 +89,11 @@ class MainActivity : ComponentActivity() {
     private fun launchViewer(uri: Uri, mimeType: String?) {
         val intent = Intent(this, ViewerActivity::class.java).apply {
             action = Intent.ACTION_VIEW
-            setDataAndType(uri, mimeType ?: "*/*")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             putExtra(ViewerActivity.EXTRA_FROM_HOME, true)
+            putExtra(ViewerActivity.EXTRA_INTERNAL_URI, uri.toString())
+            if (!mimeType.isNullOrBlank()) {
+                putExtra(ViewerActivity.EXTRA_INTERNAL_MIME, mimeType)
+            }
         }
         startActivity(intent)
     }

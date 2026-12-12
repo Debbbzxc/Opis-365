@@ -3,6 +3,7 @@ package com.opis365.viewer.ui.viewer
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.IntentCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -89,6 +90,9 @@ class ViewerViewModel(
         }
 
         val uri: Uri? = safeIntent.data
+            ?: safeIntent.getStringExtra(ViewerActivity.EXTRA_INTERNAL_URI)
+                ?.takeIf { it.isNotBlank() }
+                ?.toUri()
             ?: IntentCompat.getParcelableExtra(safeIntent, Intent.EXTRA_STREAM, Uri::class.java)
         if (uri == null) {
             _currentUriString.value = null
@@ -102,7 +106,7 @@ class ViewerViewModel(
         }
 
         _launchedExternally.value = !safeIntent.getBooleanExtra(ViewerActivity.EXTRA_FROM_HOME, false)
-        val mimeHint = safeIntent.type
+        val mimeHint = safeIntent.type ?: safeIntent.getStringExtra(ViewerActivity.EXTRA_INTERNAL_MIME)
         _currentUriString.value = uri.toString()
         resolvedFile = null
         _uiState.value = ViewerUiState.Loading(uri.lastPathSegment?.substringAfterLast('/') ?: "document")
@@ -184,6 +188,20 @@ class ViewerViewModel(
                     _uiState.value = ViewerUiState.Error(
                         title = "Encrypted document not supported",
                         detail = "Password-protected Office and OpenDocument files cannot be decrypted yet.",
+                    )
+                }
+            } catch (e: SecurityException) {
+                cleanupHandlesAsync(openedContent)
+                val isPrivateRejection = e.message?.contains("private application files", ignoreCase = true) == true
+                _uiState.value = if (isPrivateRejection) {
+                    ViewerUiState.Error(
+                        title = "Unable to open document",
+                        detail = e.localizedMessage ?: "Access to private application files is not permitted.",
+                    )
+                } else {
+                    ViewerUiState.Error(
+                        title = "Permission expired",
+                        detail = "Access to this file has expired. Reopen it from your file manager or use Open file in Opis 365.",
                     )
                 }
             } catch (e: Exception) {

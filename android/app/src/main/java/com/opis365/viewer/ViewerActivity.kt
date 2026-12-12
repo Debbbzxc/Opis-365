@@ -36,6 +36,8 @@ class ViewerActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_FROM_HOME = "com.opis365.viewer.EXTRA_FROM_HOME"
+        const val EXTRA_INTERNAL_URI = "com.opis365.viewer.EXTRA_INTERNAL_URI"
+        const val EXTRA_INTERNAL_MIME = "com.opis365.viewer.EXTRA_INTERNAL_MIME"
     }
 
     private val app: OpisApplication by lazy { application as OpisApplication }
