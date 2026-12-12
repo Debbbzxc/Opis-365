@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,20 +34,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.opis365.viewer.R
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -64,11 +75,14 @@ class ZoomState(
     var offsetY by mutableFloatStateOf(0f)
         internal set
     internal var viewportSize = IntSize.Zero
+    private var activeAnimJob: Job? = null
 
     val isZoomed: Boolean
         get() = scale > 1.03f
 
     fun updateTransform(zoomChange: Float, panChange: Offset, centroid: Offset = Offset.Zero): Offset {
+        activeAnimJob?.cancel()
+        activeAnimJob = null
         val prevScale = scale
         val nextScale = (prevScale * zoomChange).coerceIn(minScale, maxScale)
         val effectiveZoom = if (prevScale > 0f) nextScale / prevScale else 1f
@@ -102,7 +116,8 @@ class ZoomState(
     }
 
     fun toggleDoubleTap(tapOffset: Offset) {
-        scope.launch {
+        activeAnimJob?.cancel()
+        activeAnimJob = scope.launch {
             val target = if (scale > 1.15f) 1f else doubleTapScale.coerceIn(minScale, maxScale)
             val startScale = scale
             val startX = offsetX
@@ -129,7 +144,8 @@ class ZoomState(
     }
 
     fun reset() {
-        scope.launch {
+        activeAnimJob?.cancel()
+        activeAnimJob = scope.launch {
             val startScale = scale
             val startX = offsetX
             val startY = offsetY
@@ -174,30 +190,44 @@ fun ZoomResetPill(
         exit = fadeOut() + scaleOut(targetScale = 0.88f),
         modifier = modifier,
     ) {
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f),
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            tonalElevation = 4.dp,
-            shadowElevation = 3.dp,
-            modifier = Modifier.clickable(onClick = onReset),
+        val percent = (scale * 100).roundToInt()
+        val resetCd = stringResource(R.string.viewer_zoom_reset_cd, percent)
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp)
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .clickable(onClick = onReset)
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    contentDescription = resetCd
+                },
+            contentAlignment = Alignment.Center,
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f),
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                tonalElevation = 4.dp,
+                shadowElevation = 3.dp,
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.ZoomOutMap,
-                    contentDescription = "Reset zoom",
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = "${(scale * 100).roundToInt()}% · Reset",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ZoomOutMap,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.viewer_zoom_reset_label, percent),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
     }
@@ -213,6 +243,9 @@ fun ZoomableContainer(
     onVerticalBoundaryPan: ((Float) -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val latestOnSingleTap by rememberUpdatedState(onSingleTap)
+    val latestOnVerticalBoundaryPan by rememberUpdatedState(onVerticalBoundaryPan)
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -247,7 +280,7 @@ fun ZoomableContainer(
                             if (dragSlopPassed && pan != Offset.Zero) {
                                 val residual = zoomState.updateTransform(1f, pan)
                                 if (abs(residual.y) > 0.25f) {
-                                    onVerticalBoundaryPan?.invoke(residual.y)
+                                    latestOnVerticalBoundaryPan?.invoke(residual.y)
                                 }
                                 event.changes.forEach { if (it.positionChanged()) it.consume() }
                             }
@@ -255,9 +288,9 @@ fun ZoomableContainer(
                     }
                 }
             }
-            .pointerInput(zoomState, onSingleTap) {
+            .pointerInput(zoomState) {
                 detectTapGestures(
-                    onTap = { onSingleTap?.invoke() },
+                    onTap = { latestOnSingleTap?.invoke() },
                     onDoubleTap = { offset -> zoomState.toggleDoubleTap(offset) },
                 )
             },

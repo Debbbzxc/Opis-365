@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Article
@@ -57,7 +59,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,9 +69,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.opis365.viewer.R
 import com.opis365.viewer.data.AppPreferences
 import com.opis365.viewer.data.ReadingTheme
 import com.opis365.viewer.data.RustDocumentEngine
@@ -76,6 +86,8 @@ import com.opis365.viewer.data.shortBadge
 import com.opis365.viewer.ui.components.AppearanceSheet
 import com.opis365.viewer.ui.components.DocumentInfoSheet
 import com.opis365.viewer.ui.components.PasswordUnlockDialog
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uniffi.opis_core.DocumentFormat
 import uniffi.opis_core.DocumentMetadata
@@ -136,6 +148,7 @@ fun ViewerScreen(
     onSavePosition: (SavedReadingPosition) -> Unit,
     onImmersiveChanged: (Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val systemDark = isSystemInDarkTheme()
     val isDarkSurface = when (preferences.readingTheme) {
@@ -144,6 +157,7 @@ fun ViewerScreen(
         ReadingTheme.SYSTEM -> systemDark
     }
 
+    var activeDocPath by rememberSaveable { mutableStateOf<String?>(null) }
     var immersiveMode by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -163,10 +177,13 @@ fun ViewerScreen(
     var printStepRequest by remember { mutableStateOf<Pair<Boolean, Long>?>(null) }
 
     var activeMatchIdx by remember { mutableIntStateOf(0) }
-    var jumpRequestSeq by remember { mutableStateOf(0L) }
+    var jumpRequestSeq by remember { mutableLongStateOf(0L) }
+    var searchJob by remember { mutableStateOf<Job?>(null) }
 
     var pdfPageBadge by remember { mutableStateOf<String?>(null) }
     var slideHasNotes by remember { mutableStateOf(false) }
+
+    val searchFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(immersiveMode) {
         onImmersiveChanged(immersiveMode)
@@ -178,9 +195,11 @@ fun ViewerScreen(
         }
     }
 
-    // Reset search when document changes
+    // Clear transient viewer state when leaving Ready state
     LaunchedEffect(state) {
         if (state !is ViewerUiState.Ready) {
+            searchJob?.cancel()
+            searchJob = null
             pdfHits = emptyList()
             sheetHits = emptyList()
             textHits = emptyList()
@@ -188,6 +207,10 @@ fun ViewerScreen(
             slideHits = emptyList()
             printMatchActiveIdx = 0
             printMatchTotal = 0
+            printStepRequest = null
+            activeMatchIdx = 0
+            pdfPageBadge = null
+            slideHasNotes = false
             immersiveMode = false
         }
     }
@@ -198,7 +221,9 @@ fun ViewerScreen(
         }
     }
 
-    fun runSearch(query: String) {
+    fun runSearch(query: String, immediate: Boolean = false) {
+        searchJob?.cancel()
+        searchJob = null
         val ready = state as? ViewerUiState.Ready ?: return
         activeMatchIdx = 0
         if (query.isBlank()) {
@@ -223,7 +248,8 @@ fun ViewerScreen(
                 jumpRequestSeq++
             }
             is LoadedDocumentContent.Pdf -> {
-                scope.launch {
+                searchJob = scope.launch {
+                    if (!immediate) delay(250)
                     pdfHits = runCatching {
                         engine.searchPdf(content.path, query, content.unlockedPassword)
                     }.getOrDefault(emptyList())
@@ -231,14 +257,16 @@ fun ViewerScreen(
                 }
             }
             is LoadedDocumentContent.Sheet -> {
-                scope.launch {
+                searchJob = scope.launch {
+                    if (!immediate) delay(250)
                     sheetHits = runCatching {
                         engine.searchSheet(content.handle, query)
                     }.getOrDefault(emptyList())
                 }
             }
             is LoadedDocumentContent.PlainCode -> {
-                scope.launch {
+                searchJob = scope.launch {
+                    if (!immediate) delay(250)
                     textHits = runCatching {
                         engine.searchText(content.handle, query)
                     }.getOrDefault(emptyList())
@@ -247,7 +275,50 @@ fun ViewerScreen(
         }
     }
 
-    val readyContent = (state as? ViewerUiState.Ready)?.content
+    val readyState = state as? ViewerUiState.Ready
+    val readyLocalPath = readyState?.localPath
+    val readyContent = readyState?.content
+
+    LaunchedEffect(readyLocalPath) {
+        if (readyLocalPath == null) return@LaunchedEffect
+        if (activeDocPath != null && activeDocPath != readyLocalPath) {
+            searchJob?.cancel()
+            searchJob = null
+            searchOpen = false
+            searchQuery = ""
+            showInfoSheet = false
+            showAppearanceSheet = false
+            showOutlineOrNotes = false
+            mobileView = false
+            pdfPageBadge = null
+            slideHasNotes = false
+            pdfHits = emptyList()
+            sheetHits = emptyList()
+            textHits = emptyList()
+            wordBlockHits = emptyList()
+            slideHits = emptyList()
+            printMatchActiveIdx = 0
+            printMatchTotal = 0
+            printStepRequest = null
+            activeMatchIdx = 0
+        } else if (searchOpen && searchQuery.isNotBlank()) {
+            runSearch(searchQuery, immediate = true)
+        }
+        activeDocPath = readyLocalPath
+    }
+
+    LaunchedEffect(readyContent) {
+        when (readyContent) {
+            is LoadedDocumentContent.RichText,
+            is LoadedDocumentContent.Sheet,
+            is LoadedDocumentContent.PlainCode,
+            null -> pdfPageBadge = null
+            is LoadedDocumentContent.Pdf,
+            is LoadedDocumentContent.PrintDoc,
+            is LoadedDocumentContent.Slides -> Unit
+        }
+    }
+
     val totalMatches = when (readyContent) {
         is LoadedDocumentContent.Pdf -> pdfHits.size
         is LoadedDocumentContent.PrintDoc -> printMatchTotal
@@ -292,7 +363,9 @@ fun ViewerScreen(
                             IconButton(onClick = onNavigateBack) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                    contentDescription = if (launchedExternally) "Return to previous app" else "Back",
+                                    contentDescription = stringResource(
+                                        if (launchedExternally) R.string.viewer_back_external_cd else R.string.viewer_back_cd,
+                                    ),
                                 )
                             }
                         },
@@ -301,7 +374,7 @@ fun ViewerScreen(
                                 is ViewerUiState.Loading -> state.displayName
                                 is ViewerUiState.PasswordPrompt -> state.fileName
                                 is ViewerUiState.Ready -> state.metadata.fileName
-                                is ViewerUiState.Error -> "Cannot open file"
+                                is ViewerUiState.Error -> stringResource(R.string.viewer_cannot_open_title)
                             }
                             Column {
                                 Text(
@@ -312,7 +385,10 @@ fun ViewerScreen(
                                 )
                                 if (ready != null) {
                                     val badge = if (ready.content is LoadedDocumentContent.PrintDoc && mobileView) {
-                                        "${ready.metadata.format.shortBadge()}  Mobile View"
+                                        stringResource(
+                                            R.string.viewer_badge_mobile_view,
+                                            ready.metadata.format.shortBadge(),
+                                        )
                                     } else {
                                         pdfPageBadge ?: ready.metadata.format.shortBadge()
                                     }
@@ -331,7 +407,13 @@ fun ViewerScreen(
                                     IconButton(onClick = { mobileView = !mobileView }) {
                                         Icon(
                                             imageVector = if (mobileView) Icons.AutoMirrored.Outlined.Article else Icons.Outlined.PhoneAndroid,
-                                            contentDescription = if (mobileView) "Switch to Print Layout" else "Switch to Mobile View",
+                                            contentDescription = stringResource(
+                                                if (mobileView) {
+                                                    R.string.viewer_switch_print_layout_cd
+                                                } else {
+                                                    R.string.viewer_switch_mobile_view_cd
+                                                },
+                                            ),
                                         )
                                     }
                                 }
@@ -344,13 +426,17 @@ fun ViewerScreen(
                                 }) {
                                     Icon(
                                         imageVector = if (searchOpen) Icons.Outlined.Close else Icons.Outlined.Search,
-                                        contentDescription = if (searchOpen) "Close search" else "Search in document",
+                                        contentDescription = stringResource(
+                                            if (searchOpen) R.string.home_close_search_cd else R.string.viewer_search_in_doc_cd,
+                                        ),
                                     )
                                 }
                                 IconButton(onClick = onTogglePin) {
                                     Icon(
                                         imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                                        contentDescription = if (isPinned) "Unpin" else "Pin",
+                                        contentDescription = stringResource(
+                                            if (isPinned) R.string.viewer_unpin_cd else R.string.viewer_pin_cd,
+                                        ),
                                         tint = if (isPinned) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
@@ -359,7 +445,7 @@ fun ViewerScreen(
                                 IconButton(onClick = onOpenHome) {
                                     Icon(
                                         imageVector = Icons.Outlined.Home,
-                                        contentDescription = "Opis 365 Home",
+                                        contentDescription = stringResource(R.string.viewer_home_cd),
                                     )
                                 }
                             }
@@ -367,6 +453,11 @@ fun ViewerScreen(
                     )
 
                     if (searchOpen && ready != null) {
+                        LaunchedEffect(searchOpen) {
+                            if (searchOpen) {
+                                runCatching { searchFocusRequester.requestFocus() }
+                            }
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -380,24 +471,50 @@ fun ViewerScreen(
                                     searchQuery = it
                                     runSearch(it)
                                 },
-                                placeholder = { Text("Find in document") },
+                                placeholder = { Text(stringResource(R.string.viewer_find_placeholder)) },
                                 singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = {
+                                        if (totalMatches > 0) {
+                                            stepMatch(1)
+                                        } else if (searchQuery.isNotBlank()) {
+                                            runSearch(searchQuery, immediate = true)
+                                        }
+                                    },
+                                ),
                                 shape = RoundedCornerShape(14.dp),
                                 suffix = {
                                     if (searchQuery.isNotBlank()) {
                                         Text(
-                                            text = if (totalMatches == 0) "0" else "${displayActiveMatchIdx + 1}/$totalMatches",
+                                            text = if (totalMatches == 0) {
+                                                stringResource(R.string.viewer_search_zero)
+                                            } else {
+                                                stringResource(
+                                                    R.string.viewer_search_progress,
+                                                    displayActiveMatchIdx + 1,
+                                                    totalMatches,
+                                                )
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                         )
                                     }
                                 },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(searchFocusRequester),
                             )
                             IconButton(onClick = { stepMatch(-1) }, enabled = totalMatches > 0) {
-                                Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "Previous match")
+                                Icon(
+                                    Icons.Outlined.KeyboardArrowUp,
+                                    contentDescription = stringResource(R.string.viewer_prev_match_cd),
+                                )
                             }
                             IconButton(onClick = { stepMatch(1) }, enabled = totalMatches > 0) {
-                                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Next match")
+                                Icon(
+                                    Icons.Outlined.KeyboardArrowDown,
+                                    contentDescription = stringResource(R.string.viewer_next_match_cd),
+                                )
                             }
                         }
                     }
@@ -420,7 +537,7 @@ fun ViewerScreen(
                     ) {
                         LoadingIndicator()
                         Text(
-                            text = "Opening ${state.displayName}",
+                            text = stringResource(R.string.viewer_opening_file, state.displayName),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -453,122 +570,135 @@ fun ViewerScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Button(onClick = onNavigateBack) {
-                            Text("Go back")
+                            Text(stringResource(R.string.viewer_go_back))
                         }
                     }
                 }
 
                 is ViewerUiState.Ready -> {
                     val contentModifier = Modifier.fillMaxSize()
-                    when (val content = state.content) {
-                        is LoadedDocumentContent.Pdf -> {
-                            val targetPage = pdfHits.getOrNull(activeMatchIdx)?.pageIndex?.toInt()
-                            PdfViewer(
-                                localPath = content.path,
-                                pdfInfo = content.info,
-                                isDarkSurface = isDarkSurface,
-                                invertInDark = preferences.invertPdfInDark,
-                                initialPosition = state.initialPosition,
-                                jumpToPageRequest = targetPage?.let { it to jumpRequestSeq },
-                                showOutlineSheet = showOutlineOrNotes,
-                                onDismissOutline = { showOutlineOrNotes = false },
-                                onPageChanged = { idx, total ->
-                                    pdfPageBadge = "PDF  Page ${idx + 1} of $total"
-                                },
-                                onPositionChanged = onSavePosition,
-                                onToggleImmersive = { toggleImmersive() },
-                                modifier = contentModifier,
-                            )
-                        }
+                    key(state.localPath) {
+                        when (val content = state.content) {
+                            is LoadedDocumentContent.Pdf -> {
+                                val targetPage = pdfHits.getOrNull(activeMatchIdx)?.pageIndex?.toInt()
+                                PdfViewer(
+                                    localPath = content.path,
+                                    pdfInfo = content.info,
+                                    isDarkSurface = isDarkSurface,
+                                    invertInDark = preferences.invertPdfInDark,
+                                    initialPosition = state.initialPosition,
+                                    jumpToPageRequest = targetPage?.let { it to jumpRequestSeq },
+                                    showOutlineSheet = showOutlineOrNotes,
+                                    onDismissOutline = { showOutlineOrNotes = false },
+                                    onPageChanged = { idx, total ->
+                                        pdfPageBadge = context.getString(
+                                            R.string.viewer_badge_pdf_page,
+                                            idx + 1,
+                                            total,
+                                        )
+                                    },
+                                    onPositionChanged = onSavePosition,
+                                    onToggleImmersive = { toggleImmersive() },
+                                    modifier = contentModifier,
+                                )
+                            }
 
-                        is LoadedDocumentContent.PrintDoc -> {
-                            PrintDocumentViewer(
-                                document = content.doc,
-                                isDarkSurface = isDarkSurface,
-                                mobileView = mobileView,
-                                fontScale = preferences.fontScale,
-                                searchQuery = searchQuery,
-                                searchStepRequest = printStepRequest,
-                                initialPosition = state.initialPosition,
-                                showOutlineSheet = showOutlineOrNotes,
-                                onDismissOutline = { showOutlineOrNotes = false },
-                                onPageChanged = { idx, total ->
-                                    pdfPageBadge = "${state.metadata.format.shortBadge()}  Page ${idx + 1} of $total"
-                                },
-                                onSearchMatchesUpdated = { active, total ->
-                                    printMatchActiveIdx = active
-                                    printMatchTotal = total
-                                },
-                                onPositionChanged = onSavePosition,
-                                onToggleImmersive = { toggleImmersive() },
-                                modifier = contentModifier,
-                            )
-                        }
+                            is LoadedDocumentContent.PrintDoc -> {
+                                PrintDocumentViewer(
+                                    document = content.doc,
+                                    isDarkSurface = isDarkSurface,
+                                    mobileView = mobileView,
+                                    fontScale = preferences.fontScale,
+                                    searchQuery = searchQuery,
+                                    searchStepRequest = printStepRequest,
+                                    initialPosition = state.initialPosition,
+                                    showOutlineSheet = showOutlineOrNotes,
+                                    onDismissOutline = { showOutlineOrNotes = false },
+                                    onPageChanged = { idx, total ->
+                                        pdfPageBadge = context.getString(
+                                            R.string.viewer_badge_doc_page,
+                                            state.metadata.format.shortBadge(),
+                                            idx + 1,
+                                            total,
+                                        )
+                                    },
+                                    onSearchMatchesUpdated = { active, total ->
+                                        printMatchActiveIdx = active
+                                        printMatchTotal = total
+                                    },
+                                    onPositionChanged = onSavePosition,
+                                    onToggleImmersive = { toggleImmersive() },
+                                    modifier = contentModifier,
+                                )
+                            }
 
-                        is LoadedDocumentContent.RichText -> {
-                            pdfPageBadge = null
-                            RichDocumentViewer(
-                                document = content.doc,
-                                fontScale = preferences.fontScale,
-                                searchQuery = searchQuery,
-                                activeMatchBlockIndex = wordBlockHits.getOrNull(activeMatchIdx),
-                                initialPosition = state.initialPosition,
-                                showOutlineSheet = showOutlineOrNotes,
-                                onDismissOutline = { showOutlineOrNotes = false },
-                                onPositionChanged = onSavePosition,
-                                onToggleImmersive = { toggleImmersive() },
-                                modifier = contentModifier,
-                            )
-                        }
+                            is LoadedDocumentContent.RichText -> {
+                                RichDocumentViewer(
+                                    document = content.doc,
+                                    fontScale = preferences.fontScale,
+                                    searchQuery = searchQuery,
+                                    activeMatchBlockIndex = wordBlockHits.getOrNull(activeMatchIdx),
+                                    initialPosition = state.initialPosition,
+                                    showOutlineSheet = showOutlineOrNotes,
+                                    onDismissOutline = { showOutlineOrNotes = false },
+                                    onPositionChanged = onSavePosition,
+                                    onToggleImmersive = { toggleImmersive() },
+                                    modifier = contentModifier,
+                                )
+                            }
 
-                        is LoadedDocumentContent.Sheet -> {
-                            pdfPageBadge = null
-                            SpreadsheetViewer(
-                                handle = content.handle,
-                                engine = engine,
-                                fontScale = 1.0f,
-                                activeSearchHit = sheetHits.getOrNull(activeMatchIdx),
-                                initialPosition = state.initialPosition,
-                                onPositionChanged = onSavePosition,
-                                onToggleImmersive = { toggleImmersive() },
-                                modifier = contentModifier,
-                            )
-                        }
+                            is LoadedDocumentContent.Sheet -> {
+                                SpreadsheetViewer(
+                                    handle = content.handle,
+                                    engine = engine,
+                                    fontScale = preferences.fontScale,
+                                    activeSearchHit = sheetHits.getOrNull(activeMatchIdx),
+                                    initialPosition = state.initialPosition,
+                                    onPositionChanged = onSavePosition,
+                                    onToggleImmersive = { toggleImmersive() },
+                                    modifier = contentModifier,
+                                )
+                            }
 
-                        is LoadedDocumentContent.Slides -> {
-                            PresentationViewer(
-                                presentation = content.presentation,
-                                isDarkSurface = isDarkSurface,
-                                searchQuery = searchQuery,
-                                immersiveMode = immersiveMode,
-                                initialPosition = state.initialPosition,
-                                jumpToSlideRequest = slideHits.getOrNull(activeMatchIdx)?.let { it to jumpRequestSeq },
-                                showNotesSheet = showOutlineOrNotes,
-                                onDismissNotes = { showOutlineOrNotes = false },
-                                onSlideChanged = { idx, total, hasNotes ->
-                                    slideHasNotes = hasNotes
-                                    pdfPageBadge = "${state.metadata.format.shortBadge()}  Slide ${idx + 1} of $total"
-                                },
-                                onPositionChanged = onSavePosition,
-                                onToggleImmersive = { toggleImmersive() },
-                                modifier = contentModifier,
-                            )
-                        }
+                            is LoadedDocumentContent.Slides -> {
+                                PresentationViewer(
+                                    presentation = content.presentation,
+                                    isDarkSurface = isDarkSurface,
+                                    searchQuery = searchQuery,
+                                    immersiveMode = immersiveMode,
+                                    initialPosition = state.initialPosition,
+                                    jumpToSlideRequest = slideHits.getOrNull(activeMatchIdx)?.let { it to jumpRequestSeq },
+                                    showNotesSheet = showOutlineOrNotes,
+                                    onDismissNotes = { showOutlineOrNotes = false },
+                                    onSlideChanged = { idx, total, hasNotes ->
+                                        slideHasNotes = hasNotes
+                                        pdfPageBadge = context.getString(
+                                            R.string.viewer_badge_slide,
+                                            state.metadata.format.shortBadge(),
+                                            idx + 1,
+                                            total,
+                                        )
+                                    },
+                                    onPositionChanged = onSavePosition,
+                                    onToggleImmersive = { toggleImmersive() },
+                                    modifier = contentModifier,
+                                )
+                            }
 
-                        is LoadedDocumentContent.PlainCode -> {
-                            pdfPageBadge = null
-                            CodeTextViewer(
-                                handle = content.handle,
-                                engine = engine,
-                                fontScale = preferences.fontScale,
-                                wrapLines = preferences.wrapCodeLines,
-                                searchQuery = searchQuery,
-                                activeSearchHit = textHits.getOrNull(activeMatchIdx),
-                                initialPosition = state.initialPosition,
-                                onPositionChanged = onSavePosition,
-                                onToggleImmersive = { toggleImmersive() },
-                                modifier = contentModifier,
-                            )
+                            is LoadedDocumentContent.PlainCode -> {
+                                CodeTextViewer(
+                                    handle = content.handle,
+                                    engine = engine,
+                                    fontScale = preferences.fontScale,
+                                    wrapLines = preferences.wrapCodeLines,
+                                    searchQuery = searchQuery,
+                                    activeSearchHit = textHits.getOrNull(activeMatchIdx),
+                                    initialPosition = state.initialPosition,
+                                    onPositionChanged = onSavePosition,
+                                    onToggleImmersive = { toggleImmersive() },
+                                    modifier = contentModifier,
+                                )
+                            }
                         }
                     }
 
@@ -593,7 +723,7 @@ fun ViewerScreen(
                                     IconButton(onClick = { showOutlineOrNotes = true }) {
                                         Icon(
                                             Icons.AutoMirrored.Outlined.FormatListBulleted,
-                                            contentDescription = "Document outline",
+                                            contentDescription = stringResource(R.string.viewer_outline_cd),
                                         )
                                     }
                                 }
@@ -601,7 +731,13 @@ fun ViewerScreen(
                                     IconButton(onClick = { showOutlineOrNotes = true }) {
                                         Icon(
                                             Icons.Outlined.Description,
-                                            contentDescription = if (slideHasNotes) "Speaker notes" else "No notes",
+                                            contentDescription = stringResource(
+                                                if (slideHasNotes) {
+                                                    R.string.viewer_speaker_notes_cd
+                                                } else {
+                                                    R.string.viewer_no_notes_cd
+                                                },
+                                            ),
                                         )
                                     }
                                 }
@@ -609,7 +745,13 @@ fun ViewerScreen(
                                     IconButton(onClick = { onToggleWrapCode(!preferences.wrapCodeLines) }) {
                                         Icon(
                                             Icons.AutoMirrored.Outlined.WrapText,
-                                            contentDescription = if (preferences.wrapCodeLines) "Disable wrap" else "Wrap lines",
+                                            contentDescription = stringResource(
+                                                if (preferences.wrapCodeLines) {
+                                                    R.string.viewer_disable_wrap_cd
+                                                } else {
+                                                    R.string.viewer_wrap_lines_cd
+                                                },
+                                            ),
                                         )
                                     }
                                 }
@@ -617,20 +759,32 @@ fun ViewerScreen(
                             }
 
                             IconButton(onClick = { showAppearanceSheet = true }) {
-                                Icon(Icons.Outlined.Palette, contentDescription = "Appearance")
+                                Icon(
+                                    Icons.Outlined.Palette,
+                                    contentDescription = stringResource(R.string.home_appearance_cd),
+                                )
                             }
 
                             IconButton(onClick = { showInfoSheet = true }) {
-                                Icon(Icons.Outlined.Info, contentDescription = "Document info")
+                                Icon(
+                                    Icons.Outlined.Info,
+                                    contentDescription = stringResource(R.string.viewer_doc_info_cd),
+                                )
                             }
 
                             IconButton(onClick = { onShareFile(state.localPath, state.metadata.mimeType) }) {
-                                Icon(Icons.Outlined.Share, contentDescription = "Share copy")
+                                Icon(
+                                    Icons.Outlined.Share,
+                                    contentDescription = stringResource(R.string.viewer_share_copy),
+                                )
                             }
 
                             if (state.metadata.format == DocumentFormat.PDF && onPrintPdf != null) {
                                 IconButton(onClick = { onPrintPdf(state.localPath, state.metadata.fileName) }) {
-                                    Icon(Icons.Outlined.Print, contentDescription = "Print PDF")
+                                    Icon(
+                                        Icons.Outlined.Print,
+                                        contentDescription = stringResource(R.string.viewer_print_pdf_cd),
+                                    )
                                 }
                             }
                         }
@@ -640,10 +794,10 @@ fun ViewerScreen(
         }
     }
 
-    val readyState = state as? ViewerUiState.Ready
     if (showAppearanceSheet) {
-        val isReflowableText = readyState?.content is LoadedDocumentContent.RichText ||
+        val showFontScale = readyState?.content is LoadedDocumentContent.RichText ||
             readyState?.content is LoadedDocumentContent.PlainCode ||
+            readyState?.content is LoadedDocumentContent.Sheet ||
             (readyState?.content is LoadedDocumentContent.PrintDoc && mobileView)
         val isPdf = readyState?.content is LoadedDocumentContent.Pdf
         AppearanceSheet(
@@ -652,7 +806,7 @@ fun ViewerScreen(
             onToggleDynamicColor = onToggleDynamicColor,
             onToggleInvertPdf = onToggleInvertPdf,
             onChangeFontScale = onChangeFontScale,
-            showFontScale = isReflowableText,
+            showFontScale = showFontScale,
             showInvertPdf = isPdf,
             onDismiss = { showAppearanceSheet = false },
         )

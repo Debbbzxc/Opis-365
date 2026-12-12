@@ -43,7 +43,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,9 +56,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import com.opis365.viewer.data.SavedReadingPosition
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -65,6 +71,13 @@ import uniffi.opis_core.OutlineItem
 import uniffi.opis_core.PdfInfo
 import java.io.File
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+private const val MAX_PDF_RENDER_PIXELS = 6_000_000L
+
+private class PdfRendererGuard {
+    var closed = false
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -84,24 +97,74 @@ fun PdfViewer(
 ) {
     val scope = rememberCoroutineScope()
     val renderMutex = remember(localPath) { Mutex() }
+    val rendererGuard = remember(localPath) { PdfRendererGuard() }
+    var rendererHolder by remember(localPath) { mutableStateOf<Pair<ParcelFileDescriptor, PdfRenderer>?>(null) }
+    var openFailed by remember(localPath) { mutableStateOf(false) }
 
-    val rendererHolder = remember(localPath) {
-        runCatching {
-            val pfd = ParcelFileDescriptor.open(File(localPath), ParcelFileDescriptor.MODE_READ_ONLY)
-            val renderer = PdfRenderer(pfd)
-            pfd to renderer
-        }.getOrNull()
+    LaunchedEffect(localPath) {
+        openFailed = false
+        val opened = withContext(Dispatchers.IO) {
+            var pfd: ParcelFileDescriptor? = null
+            var renderer: PdfRenderer? = null
+            try {
+                val fd = ParcelFileDescriptor.open(File(localPath), ParcelFileDescriptor.MODE_READ_ONLY)
+                pfd = fd
+                val r = PdfRenderer(fd)
+                renderer = r
+                fd to r
+            } catch (t: Throwable) {
+                runCatching { renderer?.close() }
+                runCatching { pfd?.close() }
+                if (t is CancellationException) throw t
+                null
+            }
+        }
+        if (opened == null) {
+            openFailed = true
+            return@LaunchedEffect
+        }
+        val accepted = renderMutex.withLock {
+            if (rendererGuard.closed) {
+                false
+            } else {
+                rendererHolder = opened
+                true
+            }
+        }
+        if (!accepted) {
+            withContext(Dispatchers.IO) {
+                runCatching { opened.second.close() }
+                runCatching { opened.first.close() }
+            }
+        }
     }
 
     DisposableEffect(localPath) {
         onDispose {
-            runCatching { rendererHolder?.second?.close() }
-            runCatching { rendererHolder?.first?.close() }
+            val holderToClose = rendererHolder
+            rendererHolder = null
+            CoroutineScope(Dispatchers.IO).launch {
+                renderMutex.withLock {
+                    rendererGuard.closed = true
+                    holderToClose?.let { (pfd, renderer) ->
+                        runCatching { renderer.close() }
+                        runCatching { pfd.close() }
+                    }
+                }
+            }
         }
     }
 
     val pageCache = remember(localPath) {
-        object : LruCache<String, Bitmap>(8) {
+        val maxKb = minOf(
+            (Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt(),
+            64 * 1024,
+        ).coerceAtLeast(8 * 1024)
+        object : LruCache<String, Bitmap>(maxKb) {
+            override fun sizeOf(key: String, value: Bitmap): Int {
+                return (value.allocationByteCount / 1024).coerceAtLeast(1)
+            }
+
             override fun entryRemoved(evicted: Boolean, key: String, oldValue: Bitmap, newValue: Bitmap?) {
                 // Let GC reclaim evicted bitmaps safely outside active draw frames
             }
@@ -119,18 +182,24 @@ fun PdfViewer(
         derivedStateOf { listState.firstVisibleItemIndex.coerceIn(0, (pageCount - 1).coerceAtLeast(0)) }
     }
 
+    val latestOnPageChanged by rememberUpdatedState(onPageChanged)
+    val latestOnPositionChanged by rememberUpdatedState(onPositionChanged)
+
     LaunchedEffect(currentPage, pageCount) {
-        onPageChanged(currentPage, pageCount)
+        latestOnPageChanged(currentPage, pageCount)
     }
 
-    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
-        delay(250)
-        onPositionChanged(
-            SavedReadingPosition(
-                pageOrRow = listState.firstVisibleItemIndex,
-                scrollOffset = listState.firstVisibleItemScrollOffset,
-            ),
-        )
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collectLatest { (index, offset) ->
+                delay(250)
+                latestOnPositionChanged(
+                    SavedReadingPosition(
+                        pageOrRow = index,
+                        scrollOffset = offset,
+                    ),
+                )
+            }
     }
 
     LaunchedEffect(jumpToPageRequest) {
@@ -168,7 +237,7 @@ fun PdfViewer(
         }
     }
 
-    if (rendererHolder == null) {
+    if (openFailed) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 text = "Could not open this PDF for rendering.",
@@ -179,8 +248,15 @@ fun PdfViewer(
         return
     }
 
-    val pdfRenderer = rendererHolder.second
+    val holder = rendererHolder
+    if (holder == null) {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            LoadingIndicator()
+        }
+        return
+    }
 
+    val pdfRenderer = holder.second
     val deskBgColor = if (isDarkSurface) Color(0xFF141414) else Color(0xFFE6E3DC)
 
     BoxWithConstraints(
@@ -209,6 +285,7 @@ fun PdfViewer(
                     PdfPageCard(
                         pageIndex = pageIdx,
                         pdfRenderer = pdfRenderer,
+                        rendererGuard = rendererGuard,
                         renderMutex = renderMutex,
                         cache = pageCache,
                         targetWidthPx = targetWidthPx,
@@ -264,6 +341,7 @@ fun PdfViewer(
 private fun PdfPageCard(
     pageIndex: Int,
     pdfRenderer: PdfRenderer,
+    rendererGuard: PdfRendererGuard,
     renderMutex: Mutex,
     cache: LruCache<String, Bitmap>,
     targetWidthPx: Int,
@@ -282,12 +360,19 @@ private fun PdfPageCard(
         }
         val rendered = withContext(Dispatchers.IO) {
             renderMutex.withLock {
+                if (rendererGuard.closed) return@withLock null
                 runCatching {
                     pdfRenderer.openPage(pageIndex).use { page ->
                         val ratio = page.width.toFloat() / page.height.toFloat().coerceAtLeast(1f)
-                        val w = targetWidthPx
-                        val h = (w / ratio).roundToInt().coerceAtLeast(1)
-                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        var w = targetWidthPx.coerceAtLeast(1)
+                        var h = (w / ratio).roundToInt().coerceAtLeast(1)
+                        val pixels = w.toLong() * h.toLong()
+                        if (pixels > MAX_PDF_RENDER_PIXELS) {
+                            val scale = sqrt(MAX_PDF_RENDER_PIXELS.toDouble() / pixels.toDouble())
+                            w = (w * scale).roundToInt().coerceAtLeast(1)
+                            h = (h * scale).roundToInt().coerceAtLeast(1)
+                        }
+                        val bmp = createBitmap(w, h)
                         bmp.eraseColor(android.graphics.Color.WHITE)
                         page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                         cache.put(cacheKey, bmp)

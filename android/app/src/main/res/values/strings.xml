@@ -1,4 +1,90 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Opis 365</string>
+
+    <!-- Home screen -->
+    <string name="home_filter_recent_cd">Filter recent files</string>
+    <string name="home_close_search_cd">Close search</string>
+    <string name="home_appearance_cd">Appearance</string>
+    <string name="home_search_placeholder">Filter recent files</string>
+    <string name="home_open_file">Open file</string>
+    <string name="home_no_matches_title">No matching documents</string>
+    <string name="home_no_matches_body">Clear the filter or open another file from storage.</string>
+    <string name="home_section_pinned">Pinned</string>
+    <string name="home_section_recent">Recent</string>
+    <string name="home_pinned_cd">Pinned</string>
+    <string name="home_doc_actions_cd">Document actions for %1$s</string>
+    <string name="home_action_open_doc">Open document</string>
+    <string name="home_action_unpin">Unpin</string>
+    <string name="home_action_pin">Pin to top</string>
+    <string name="home_action_remove">Remove from recent</string>
+    <string name="home_empty_title">Read documents cleanly, offline</string>
+    <string name="home_empty_body">Open PDF, Word, Excel, PowerPoint, OpenDocument, CSV, Markdown, JSON, XML, and log files from your device or choose Opis 365 from any app\'s Open with menu.</string>
+    <string name="home_choose_file">Choose a file</string>
+
+    <!-- Viewer screen -->
+    <string name="viewer_cannot_open_title">Cannot open file</string>
+    <string name="viewer_opening_file">Opening %1$s</string>
+    <string name="viewer_go_back">Go back</string>
+    <string name="viewer_back_external_cd">Return to previous app</string>
+    <string name="viewer_back_cd">Back</string>
+    <string name="viewer_switch_print_layout_cd">Switch to Print Layout</string>
+    <string name="viewer_switch_mobile_view_cd">Switch to Mobile View</string>
+    <string name="viewer_search_in_doc_cd">Search in document</string>
+    <string name="viewer_pin_cd">Pin</string>
+    <string name="viewer_unpin_cd">Unpin</string>
+    <string name="viewer_home_cd">Opis 365 Home</string>
+    <string name="viewer_find_placeholder">Find in document</string>
+    <string name="viewer_search_zero">0</string>
+    <string name="viewer_search_progress">%1$d/%2$d</string>
+    <string name="viewer_prev_match_cd">Previous match</string>
+    <string name="viewer_next_match_cd">Next match</string>
+    <string name="viewer_outline_cd">Document outline</string>
+    <string name="viewer_speaker_notes_cd">Speaker notes</string>
+    <string name="viewer_no_notes_cd">No notes</string>
+    <string name="viewer_disable_wrap_cd">Disable wrap</string>
+    <string name="viewer_wrap_lines_cd">Wrap lines</string>
+    <string name="viewer_doc_info_cd">Document info</string>
+    <string name="viewer_share_copy">Share copy</string>
+    <string name="viewer_print_pdf_cd">Print PDF</string>
+    <string name="viewer_badge_mobile_view">%1$s · Mobile View</string>
+    <string name="viewer_badge_pdf_page">PDF · Page %1$d of %2$d</string>
+    <string name="viewer_badge_doc_page">%1$s · Page %2$d of %3$d</string>
+    <string name="viewer_badge_slide">%1$s · Slide %2$d of %3$d</string>
+    <string name="viewer_zoom_reset_label">%1$d%% · Reset</string>
+    <string name="viewer_zoom_reset_cd">Reset zoom, currently %1$d percent</string>
+
+    <!-- Appearance & Info sheets and Password dialog -->
+    <string name="sheet_appearance_title">Appearance</string>
+    <string name="sheet_reading_text_scale">Reading text scale</string>
+    <string name="sheet_dynamic_color_title">Dynamic color</string>
+    <string name="sheet_dynamic_color_desc">Match your wallpaper palette for app chrome</string>
+    <string name="sheet_invert_pdf_title">Invert PDF pages in dark mode</string>
+    <string name="sheet_invert_pdf_desc">Softens bright white PDF pages when dark mode is active</string>
+
+    <string name="info_subtitle">%1$s document, %2$s</string>
+    <string name="info_print">Print</string>
+    <string name="info_title">Title</string>
+    <string name="info_author">Author</string>
+    <string name="info_format">Format</string>
+    <string name="info_size">Size</string>
+    <string name="info_mime_type">MIME type</string>
+    <string name="info_encryption">Protection</string>
+    <string name="info_encrypted_yes">Password protected</string>
+    <string name="info_encrypted_no">Not encrypted</string>
+    <string name="info_pages">Pages</string>
+    <string name="info_sheets">Sheets</string>
+    <string name="info_slides">Slides</string>
+    <string name="info_words">Words</string>
+    <string name="info_rows">Rows</string>
+    <string name="info_lines">Lines</string>
+
+    <string name="password_dialog_title">Protected document</string>
+    <string name="password_dialog_prompt">Enter the password to open %1$s.</string>
+    <string name="password_label">Password</string>
+    <string name="password_hide_cd">Hide password</string>
+    <string name="password_show_cd">Show password</string>
+    <string name="password_unlock">Unlock</string>
+    <string name="password_unlocking">Unlocking…</string>
+    <string name="action_cancel">Cancel</string>
 </resources>

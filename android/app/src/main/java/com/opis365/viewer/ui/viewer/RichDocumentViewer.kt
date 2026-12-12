@@ -1,5 +1,6 @@
 package com.opis365.viewer.ui.viewer
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
@@ -22,7 +23,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -32,8 +32,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,7 +44,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -50,14 +56,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.toColorInt
 import coil.compose.AsyncImage
 import com.opis365.viewer.data.SavedReadingPosition
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import uniffi.opis_core.DocBlock
 import uniffi.opis_core.TextRun
 import uniffi.opis_core.WordDocument
 import java.io.File
+
+private val ALLOWED_LINK_SCHEMES = setOf("http", "https", "mailto")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,15 +90,19 @@ fun RichDocumentViewer(
     )
     val scope = rememberCoroutineScope()
     val zoomState = rememberZoomState(minScale = 1f, maxScale = 4f, doubleTapScale = 2.1f)
+    val latestOnPositionChanged by rememberUpdatedState(onPositionChanged)
 
-    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
-        delay(250)
-        onPositionChanged(
-            SavedReadingPosition(
-                pageOrRow = listState.firstVisibleItemIndex,
-                scrollOffset = listState.firstVisibleItemScrollOffset,
-            ),
-        )
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collectLatest { (index, offset) ->
+                delay(250)
+                latestOnPositionChanged(
+                    SavedReadingPosition(
+                        pageOrRow = index,
+                        scrollOffset = offset,
+                    ),
+                )
+            }
     }
 
     LaunchedEffect(activeMatchBlockIndex) {
@@ -407,7 +421,6 @@ fun RenderDocBlock(
     }
 }
 
-@Suppress("DEPRECATION")
 @Composable
 private fun StyledRunsText(
     runs: List<TextRun>,
@@ -421,7 +434,26 @@ private fun StyledRunsText(
     val codeBg = MaterialTheme.colorScheme.surfaceContainerHigh
     val defaultTextColor = MaterialTheme.colorScheme.onSurface
 
-    val annotated: AnnotatedString = remember(runs, searchQuery, linkColor, highlightColor) {
+    val linkListener = remember(uriHandler) {
+        LinkInteractionListener { annotation ->
+            val url = (annotation as? LinkAnnotation.Url)?.url?.trim() ?: return@LinkInteractionListener
+            val scheme = runCatching { Uri.parse(url).scheme?.lowercase() }.getOrNull()
+            if (scheme in ALLOWED_LINK_SCHEMES) {
+                runCatching { uriHandler.openUri(url) }
+            }
+        }
+    }
+
+    val linkStyles = remember(linkColor) {
+        TextLinkStyles(
+            style = SpanStyle(
+                color = linkColor,
+                textDecoration = TextDecoration.Underline,
+            ),
+        )
+    }
+
+    val annotated: AnnotatedString = remember(runs, searchQuery, linkColor, highlightColor, linkListener, linkStyles) {
         buildAnnotatedString {
             for (run in runs) {
                 val start = length
@@ -429,11 +461,11 @@ private fun StyledRunsText(
                 val end = length
 
                 val decos = mutableListOf<TextDecoration>()
-                if (run.underline || run.linkUrl != null) decos += TextDecoration.Underline
+                if (run.underline) decos += TextDecoration.Underline
                 if (run.strikethrough) decos += TextDecoration.LineThrough
 
                 val explicitColor = run.colorHex?.let { hex ->
-                    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
+                    runCatching { Color(hex.toColorInt()) }.getOrNull()
                 }
 
                 addStyle(
@@ -443,20 +475,19 @@ private fun StyledRunsText(
                         textDecoration = if (decos.isNotEmpty()) TextDecoration.combine(decos) else null,
                         fontFamily = if (run.code) FontFamily.Monospace else null,
                         background = if (run.code) codeBg else Color.Unspecified,
-                        color = when {
-                            run.linkUrl != null -> linkColor
-                            explicitColor != null -> explicitColor
-                            else -> Color.Unspecified
-                        },
+                        color = explicitColor ?: Color.Unspecified,
                     ),
                     start = start,
                     end = end,
                 )
                 val linkUrl = run.linkUrl
                 if (linkUrl != null) {
-                    addStringAnnotation(
-                        tag = "URL",
-                        annotation = linkUrl,
+                    addLink(
+                        url = LinkAnnotation.Url(
+                            url = linkUrl,
+                            styles = linkStyles,
+                            linkInteractionListener = linkListener,
+                        ),
                         start = start,
                         end = end,
                     )
@@ -479,26 +510,11 @@ private fun StyledRunsText(
         }
     }
 
-    val hasLinks = remember(runs) { runs.any { it.linkUrl != null } }
-    if (hasLinks) {
-        ClickableText(
-            text = annotated,
-            style = baseStyle.copy(color = defaultTextColor),
-            modifier = modifier,
-            onClick = { offset ->
-                annotated.getStringAnnotations(tag = "URL", start = offset, end = offset)
-                    .firstOrNull()?.let { ann ->
-                        runCatching { uriHandler.openUri(ann.item) }
-                    }
-            },
-        )
-    } else {
-        Text(
-            text = annotated,
-            style = baseStyle.copy(color = defaultTextColor),
-            modifier = modifier,
-        )
-    }
+    Text(
+        text = annotated,
+        style = baseStyle.copy(color = defaultTextColor),
+        modifier = modifier,
+    )
 }
 
 fun extractWordSearchBlocks(document: WordDocument, query: String): List<Int> {

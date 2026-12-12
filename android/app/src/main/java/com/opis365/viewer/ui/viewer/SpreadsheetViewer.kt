@@ -25,9 +25,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PrimaryScrollableTabRow
@@ -42,7 +44,9 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -58,10 +62,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.toColorInt
 import com.opis365.viewer.data.RustDocumentEngine
 import com.opis365.viewer.data.SavedReadingPosition
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import uniffi.opis_core.CellAlign
 import uniffi.opis_core.CellStyle
 import uniffi.opis_core.CellVAlign
@@ -71,16 +81,29 @@ import uniffi.opis_core.SheetSearchHit
 import uniffi.opis_core.SpreadsheetHandle
 import uniffi.opis_core.StyledCell
 import uniffi.opis_core.StyledRow
+import kotlin.math.abs
 import kotlin.math.max
 
 private const val PAGE_CHUNK_SIZE = 120
+private const val MAX_CACHED_SHEET_ROWS = 1200
+private const val EVICT_TARGET_SHEET_ROWS = 960
 private val RawSheetCanvasBg = Color(0xFFFFFFFF)
 private val RawSheetInk = Color(0xFF111111)
 private val RawGridline = Color(0xFFE2E8F0)
 private val SearchHitFill = Color(0xFFFEF08A)
 private val SearchHitBorder = Color(0xFFD97706)
 
-@OptIn(ExperimentalMaterial3Api::class)
+private data class ParsedCellStyle(
+    val raw: CellStyle,
+    val bgColor: Color?,
+    val fgColor: Color?,
+    val borderTop: Color?,
+    val borderRight: Color?,
+    val borderBottom: Color?,
+    val borderLeft: Color?,
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SpreadsheetViewer(
     handle: SpreadsheetHandle,
@@ -92,10 +115,56 @@ fun SpreadsheetViewer(
     onToggleImmersive: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sheetMetas: List<SheetMeta> = remember(handle) { handle.sheetMetas() }
-    val initialSheet = initialPosition.sheetIndex.coerceIn(0, (sheetMetas.size - 1).coerceAtLeast(0))
+    var sheetMetas by remember(handle) { mutableStateOf<List<SheetMeta>?>(null) }
+    var metasLoadError by remember(handle) { mutableStateOf(false) }
+
+    LaunchedEffect(handle) {
+        metasLoadError = false
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching { handle.sheetMetas() }
+        }
+        loaded.onSuccess { metas ->
+            sheetMetas = metas
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
+            metasLoadError = true
+        }
+    }
+
+    if (metasLoadError) {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = "Could not load this spreadsheet.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        return
+    }
+
+    val metas = sheetMetas
+    if (metas == null) {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            LoadingIndicator()
+        }
+        return
+    }
+
+    if (metas.isEmpty()) {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = "This spreadsheet has no sheets.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+
+    val initialSheet = initialPosition.sheetIndex.coerceIn(0, metas.lastIndex)
     var selectedSheet by remember(handle) { mutableIntStateOf(initialSheet) }
-    val currentMeta = sheetMetas.getOrNull(selectedSheet)
+    var previousSheet by remember(handle) { mutableIntStateOf(initialSheet) }
+    val currentMeta = metas.getOrNull(selectedSheet)
     val totalRows = currentMeta?.rowCount?.toInt() ?: 0
     val colCount = (currentMeta?.columnCount?.toInt() ?: 0).coerceAtLeast(1)
 
@@ -105,13 +174,30 @@ fun SpreadsheetViewer(
     val requestedChunks = remember(handle, selectedSheet) { mutableSetOf<Int>() }
     val hScroll = rememberScrollState()
     val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = if (selectedSheet == initialSheet) initialPosition.pageOrRow.coerceAtLeast(0) else 0,
-        initialFirstVisibleItemScrollOffset = if (selectedSheet == initialSheet) initialPosition.scrollOffset.coerceAtLeast(0) else 0,
+        initialFirstVisibleItemIndex = initialPosition.pageOrRow.coerceAtLeast(0),
+        initialFirstVisibleItemScrollOffset = initialPosition.scrollOffset.coerceAtLeast(0),
     )
     val scope = rememberCoroutineScope()
     val zoomState = rememberZoomState(minScale = 0.7f, maxScale = 3.0f, doubleTapScale = 1.75f)
+    val latestOnPositionChanged by rememberUpdatedState(onPositionChanged)
 
     var inspectedCell by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
+
+    val parsedStyles = remember(layoutInfo) {
+        layoutInfo?.styles.orEmpty().map { style ->
+            ParsedCellStyle(
+                raw = style,
+                bgColor = parseHexColorOrNull(style.bgHex),
+                fgColor = parseHexColorOrNull(style.fgHex),
+                borderTop = parseHexColorOrNull(style.borderTop),
+                borderRight = parseHexColorOrNull(style.borderRight),
+                borderBottom = parseHexColorOrNull(style.borderBottom),
+                borderLeft = parseHexColorOrNull(style.borderLeft),
+            )
+        }
+    }
+
+    val frozenCount = (layoutInfo?.frozenRows?.toInt() ?: 0).coerceIn(0, totalRows.coerceAtMost(8))
 
     fun updateAutoFitWidths(rows: List<StyledRow>, explicitWidths: List<Float>?) {
         for (row in rows) {
@@ -144,18 +230,53 @@ fun SpreadsheetViewer(
     val rowIndexWidthDp = (54f * zoomState.scale).coerceIn(38f, 96f).dp
     val labelFontSp = (12f * zoomState.scale).sp
 
-    fun ensureChunkLoaded(rowIndex: Int) {
+    fun evictDistantChunksIfNeeded(anchorRow: Int) {
+        if (rowCache.size <= MAX_CACHED_SHEET_ROWS) return
+        val chunksByDistance = rowCache.keys
+            .map { (it / PAGE_CHUNK_SIZE) * PAGE_CHUNK_SIZE }
+            .distinct()
+            .sortedByDescending { abs(it + PAGE_CHUNK_SIZE / 2 - anchorRow) }
+        for (chunkStart in chunksByDistance) {
+            if (rowCache.size <= EVICT_TARGET_SHEET_ROWS) break
+            if (chunkStart == 0 && frozenCount > 0) continue
+            for (offset in 0 until PAGE_CHUNK_SIZE) {
+                rowCache.remove(chunkStart + offset)
+            }
+            requestedChunks.remove(chunkStart)
+        }
+    }
+
+    fun ensureChunkLoaded(rowIndex: Int, anchorRow: Int = rowIndex) {
+        if (rowIndex < 0 || rowIndex >= totalRows) return
         val chunkStart = (rowIndex / PAGE_CHUNK_SIZE) * PAGE_CHUNK_SIZE
         if (chunkStart in requestedChunks) return
         requestedChunks += chunkStart
+        val targetSheet = selectedSheet
         scope.launch {
             runCatching {
-                engine.fetchStyledSheetRows(handle, selectedSheet, chunkStart.toLong(), PAGE_CHUNK_SIZE)
+                engine.fetchStyledSheetRows(handle, targetSheet, chunkStart.toLong(), PAGE_CHUNK_SIZE)
             }.onSuccess { chunk ->
+                if (targetSheet != selectedSheet) return@onSuccess
                 updateAutoFitWidths(chunk.rows, layoutInfo?.columnWidthsDp)
                 chunk.rows.forEachIndexed { offset, row ->
                     rowCache[chunkStart + offset] = row
                 }
+                evictDistantChunksIfNeeded(anchorRow)
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                if (targetSheet == selectedSheet) {
+                    requestedChunks.remove(chunkStart)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(selectedSheet) {
+        if (selectedSheet != previousSheet) {
+            previousSheet = selectedSheet
+            hScroll.scrollTo(0)
+            if (activeSearchHit?.sheetIndex?.toInt() != selectedSheet) {
+                listState.scrollToItem(0, 0)
             }
         }
     }
@@ -172,44 +293,66 @@ fun SpreadsheetViewer(
             }
         }
         if (totalRows > 0) {
-            ensureChunkLoaded(0)
+            ensureChunkLoaded(0, 0)
         }
     }
 
-    LaunchedEffect(selectedSheet, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
-        delay(250)
-        onPositionChanged(
-            SavedReadingPosition(
-                pageOrRow = listState.firstVisibleItemIndex,
-                scrollOffset = listState.firstVisibleItemScrollOffset,
-                sheetIndex = selectedSheet,
-            ),
-        )
+    LaunchedEffect(listState, selectedSheet, totalRows, frozenCount) {
+        if (totalRows <= 0) return@LaunchedEffect
+        snapshotFlow {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            if (visible.isEmpty()) null else visible.first().index to visible.last().index
+        }
+            .distinctUntilChanged()
+            .collect { range ->
+                if (range == null) return@collect
+                val firstRow = (range.first + frozenCount).coerceIn(0, totalRows - 1)
+                val lastRow = (range.second + frozenCount).coerceIn(0, totalRows - 1)
+                val centerRow = (firstRow + lastRow) / 2
+                val prefetchEnd = (lastRow + 40).coerceAtMost(totalRows - 1)
+                var r = (firstRow / PAGE_CHUNK_SIZE) * PAGE_CHUNK_SIZE
+                while (r <= prefetchEnd) {
+                    ensureChunkLoaded(r, centerRow)
+                    r += PAGE_CHUNK_SIZE
+                }
+            }
     }
 
-    val frozenCount = (layoutInfo?.frozenRows?.toInt() ?: 0).coerceIn(0, totalRows.coerceAtMost(8))
+    LaunchedEffect(listState, selectedSheet) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collectLatest { (index, offset) ->
+                delay(250)
+                latestOnPositionChanged(
+                    SavedReadingPosition(
+                        pageOrRow = index,
+                        scrollOffset = offset,
+                        sheetIndex = selectedSheet,
+                    ),
+                )
+            }
+    }
 
     LaunchedEffect(activeSearchHit) {
         val hit = activeSearchHit ?: return@LaunchedEffect
         val targetSheet = hit.sheetIndex.toInt()
-        if (targetSheet in sheetMetas.indices) {
+        if (targetSheet in metas.indices) {
             selectedSheet = targetSheet
-            val maxRow = (sheetMetas[targetSheet].rowCount.toInt() - 1).coerceAtLeast(0)
+            val maxRow = (metas[targetSheet].rowCount.toInt() - 1).coerceAtLeast(0)
             val targetRow = hit.row.toInt().coerceIn(0, maxRow)
-            ensureChunkLoaded(targetRow)
+            ensureChunkLoaded(targetRow, targetRow)
             val scrollItem = max(0, targetRow - frozenCount - 1)
             listState.animateScrollToItem(scrollItem)
         }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        if (sheetMetas.size > 1) {
+        if (metas.size > 1) {
             PrimaryScrollableTabRow(
-                selectedTabIndex = selectedSheet.coerceIn(0, sheetMetas.lastIndex),
+                selectedTabIndex = selectedSheet.coerceIn(0, metas.lastIndex),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 edgePadding = 12.dp,
             ) {
-                sheetMetas.forEachIndexed { idx, meta ->
+                metas.forEachIndexed { idx, meta ->
                     Tab(
                         selected = selectedSheet == idx,
                         onClick = { selectedSheet = idx },
@@ -296,7 +439,7 @@ fun SpreadsheetViewer(
                                 rowHeightDp = rowHeightFor(r),
                                 rowIndexWidthDp = rowIndexWidthDp,
                                 labelFontSp = labelFontSp,
-                                styles = layoutInfo?.styles.orEmpty(),
+                                styles = parsedStyles,
                                 selectedSheet = selectedSheet,
                                 activeSearchHit = activeSearchHit,
                                 hScroll = hScroll,
@@ -319,10 +462,6 @@ fun SpreadsheetViewer(
                     ) {
                         items(count = bodyRowCount, key = { it + frozenCount }) { offset ->
                             val rowIdx = offset + frozenCount
-                            ensureChunkLoaded(rowIdx)
-                            if (rowIdx + 40 < totalRows) {
-                                ensureChunkLoaded(rowIdx + 40)
-                            }
                             SpreadsheetRowItem(
                                 rowIdx = rowIdx,
                                 row = rowCache[rowIdx],
@@ -331,7 +470,7 @@ fun SpreadsheetViewer(
                                 rowHeightDp = rowHeightFor(rowIdx),
                                 rowIndexWidthDp = rowIndexWidthDp,
                                 labelFontSp = labelFontSp,
-                                styles = layoutInfo?.styles.orEmpty(),
+                                styles = parsedStyles,
                                 selectedSheet = selectedSheet,
                                 activeSearchHit = activeSearchHit,
                                 hScroll = hScroll,
@@ -397,7 +536,7 @@ private fun SpreadsheetRowItem(
     rowHeightDp: Dp,
     rowIndexWidthDp: Dp,
     labelFontSp: androidx.compose.ui.unit.TextUnit,
-    styles: List<CellStyle>,
+    styles: List<ParsedCellStyle>,
     selectedSheet: Int,
     activeSearchHit: SheetSearchHit?,
     hScroll: ScrollState,
@@ -471,7 +610,7 @@ private fun SpreadsheetRowItem(
 @Composable
 private fun SpreadsheetCellBox(
     cell: StyledCell?,
-    style: CellStyle?,
+    style: ParsedCellStyle?,
     widthDp: Dp,
     heightDp: Dp,
     isHit: Boolean,
@@ -479,26 +618,27 @@ private fun SpreadsheetCellBox(
     zoomScale: Float,
     onClick: () -> Unit,
 ) {
+    val rawStyle = style?.raw
     val text = cell?.text.orEmpty()
     val mergedHidden = cell?.mergedHidden == true
     val bgColor = when {
         isHit -> SearchHitFill
-        else -> parseHexColorOrNull(style?.bgHex) ?: RawSheetCanvasBg
+        else -> style?.bgColor ?: RawSheetCanvasBg
     }
-    val fgColor = parseHexColorOrNull(style?.fgHex) ?: RawSheetInk
+    val fgColor = style?.fgColor ?: RawSheetInk
 
-    val topBorder = parseHexColorOrNull(style?.borderTop)
-    val rightBorder = parseHexColorOrNull(style?.borderRight)
-    val bottomBorder = parseHexColorOrNull(style?.borderBottom)
-    val leftBorder = parseHexColorOrNull(style?.borderLeft)
+    val topBorder = style?.borderTop
+    val rightBorder = style?.borderRight
+    val bottomBorder = style?.borderBottom
+    val leftBorder = style?.borderLeft
 
-    val boxAlignment = mapCellAlignment(style?.hAlign, style?.vAlign)
-    val textAlign = when (style?.hAlign) {
+    val boxAlignment = mapCellAlignment(rawStyle?.hAlign, rawStyle?.vAlign)
+    val textAlign = when (rawStyle?.hAlign) {
         CellAlign.CENTER -> TextAlign.Center
         CellAlign.RIGHT -> TextAlign.End
         else -> TextAlign.Start
     }
-    val basePt = style?.fontSizePt ?: 11f
+    val basePt = rawStyle?.fontSizePt ?: 11f
     val fontSizeSp = (basePt * 1.15f * fontScale * zoomScale).coerceIn(9f, 44f).sp
 
     Box(
@@ -552,19 +692,19 @@ private fun SpreadsheetCellBox(
         contentAlignment = boxAlignment,
     ) {
         if (!mergedHidden && text.isNotEmpty()) {
-            val isNumericLike = style == null && text.toDoubleOrNull() != null
+            val isNumericLike = rawStyle == null && text.toDoubleOrNull() != null
             Text(
                 text = text,
                 color = fgColor,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = fontSizeSp,
-                    fontWeight = if (style?.bold == true || isHit) FontWeight.Bold else FontWeight.Normal,
-                    fontStyle = if (style?.italic == true) FontStyle.Italic else FontStyle.Normal,
-                    textDecoration = if (style?.underline == true) TextDecoration.Underline else TextDecoration.None,
+                    fontWeight = if (rawStyle?.bold == true || isHit) FontWeight.Bold else FontWeight.Normal,
+                    fontStyle = if (rawStyle?.italic == true) FontStyle.Italic else FontStyle.Normal,
+                    textDecoration = if (rawStyle?.underline == true) TextDecoration.Underline else TextDecoration.None,
                     textAlign = textAlign,
                     fontFamily = if (isNumericLike) FontFamily.Monospace else FontFamily.SansSerif,
                 ),
-                maxLines = if (style?.wrapText == true) 4 else 1,
+                maxLines = if (rawStyle?.wrapText == true) 4 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -573,7 +713,7 @@ private fun SpreadsheetCellBox(
 
 private fun parseHexColorOrNull(hex: String?): Color? {
     if (hex.isNullOrBlank()) return null
-    return runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
+    return runCatching { Color(hex.toColorInt()) }.getOrNull()
 }
 
 private fun mapCellAlignment(h: CellAlign?, v: CellVAlign?): Alignment {

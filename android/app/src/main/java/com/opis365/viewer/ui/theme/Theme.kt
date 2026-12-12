@@ -30,7 +30,7 @@ private val ExpressiveShapes = Shapes(
 @Composable
 fun Opis365Theme(
     readingTheme: ReadingTheme = ReadingTheme.SYSTEM,
-    useDynamicColor: Boolean = true,
+    useDynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()

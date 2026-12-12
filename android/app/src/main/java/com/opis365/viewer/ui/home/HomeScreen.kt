@@ -23,7 +23,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -31,7 +34,6 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -48,7 +50,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,14 +60,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.opis365.viewer.R
 import com.opis365.viewer.data.AppPreferences
 import com.opis365.viewer.data.HomeCategoryFilter
 import com.opis365.viewer.data.ReadingTheme
@@ -91,6 +104,15 @@ fun HomeScreen(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LifecycleResumeEffect(Unit) {
+        nowMillis = System.currentTimeMillis()
+        onPauseOrDispose { }
+    }
+
+    val searchFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     val filteredDocs = remember(recents, activeFilter, searchQuery) {
         recents.filter { doc ->
@@ -119,7 +141,7 @@ fun HomeScreen(
                         ) {
                             OpisBrandMark(size = 26.dp)
                             Text(
-                                text = "Opis 365",
+                                text = stringResource(R.string.app_name),
                                 style = MaterialTheme.typography.titleLarge,
                             )
                         }
@@ -132,29 +154,39 @@ fun HomeScreen(
                             }) {
                                 Icon(
                                     imageVector = if (searchOpen) Icons.Outlined.Close else Icons.Outlined.Search,
-                                    contentDescription = if (searchOpen) "Close search" else "Filter recent files",
+                                    contentDescription = stringResource(
+                                        if (searchOpen) R.string.home_close_search_cd else R.string.home_filter_recent_cd,
+                                    ),
                                 )
                             }
                         }
                         IconButton(onClick = { showAppearanceSheet = true }) {
                             Icon(
                                 imageVector = Icons.Outlined.Palette,
-                                contentDescription = "Appearance",
+                                contentDescription = stringResource(R.string.home_appearance_cd),
                             )
                         }
                     },
                 )
 
                 if (recents.isNotEmpty() && searchOpen) {
+                    LaunchedEffect(Unit) {
+                        runCatching { searchFocusRequester.requestFocus() }
+                    }
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Filter recent files") },
+                        placeholder = { Text(stringResource(R.string.home_search_placeholder)) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = { keyboardController?.hide() },
+                        ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .focusRequester(searchFocusRequester),
                     )
                 }
 
@@ -182,7 +214,7 @@ fun HomeScreen(
                 ExtendedFloatingActionButton(
                     onClick = onOpenDocumentPicker,
                     icon = { Icon(Icons.Outlined.FolderOpen, contentDescription = null) },
-                    text = { Text("Open file") },
+                    text = { Text(stringResource(R.string.home_open_file)) },
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
@@ -210,11 +242,11 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "No matching documents",
+                        text = stringResource(R.string.home_no_matches_title),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        text = "Clear the filter or open another file from storage.",
+                        text = stringResource(R.string.home_no_matches_body),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -229,11 +261,12 @@ fun HomeScreen(
             ) {
                 if (pinnedDocs.isNotEmpty()) {
                     item(key = "header_pinned") {
-                        SectionHeading(text = "Pinned")
+                        SectionHeading(text = stringResource(R.string.home_section_pinned))
                     }
                     items(pinnedDocs, key = { "pin_${it.uriString}" }) { doc ->
                         DocumentListRow(
                             doc = doc,
+                            nowMillis = nowMillis,
                             onClick = { onOpenRecent(doc) },
                             onTogglePin = { onTogglePin(doc) },
                             onRemove = { onRemoveRecent(doc) },
@@ -247,11 +280,12 @@ fun HomeScreen(
 
                 if (unpinnedDocs.isNotEmpty()) {
                     item(key = "header_recent") {
-                        SectionHeading(text = "Recent")
+                        SectionHeading(text = stringResource(R.string.home_section_recent))
                     }
                     items(unpinnedDocs, key = { "rec_${it.uriString}" }) { doc ->
                         DocumentListRow(
                             doc = doc,
+                            nowMillis = nowMillis,
                             onClick = { onOpenRecent(doc) },
                             onTogglePin = { onTogglePin(doc) },
                             onRemove = { onRemoveRecent(doc) },
@@ -293,6 +327,7 @@ private fun SectionHeading(text: String) {
 @Composable
 private fun DocumentListRow(
     doc: RecentDocument,
+    nowMillis: Long,
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
     onRemove: () -> Unit,
@@ -302,13 +337,24 @@ private fun DocumentListRow(
     val sizeText = remember(doc.sizeBytes) {
         if (doc.sizeBytes > 0) Formatter.formatShortFileSize(context, doc.sizeBytes) else ""
     }
-    val timeText = remember(doc.lastOpenedMillis) {
+    val timeText = remember(doc.lastOpenedMillis, nowMillis) {
         DateUtils.getRelativeTimeSpanString(
             doc.lastOpenedMillis,
-            System.currentTimeMillis(),
+            nowMillis,
             DateUtils.MINUTE_IN_MILLIS,
             DateUtils.FORMAT_ABBREV_RELATIVE,
         ).toString()
+    }
+    val badgeText = doc.format.shortBadge()
+    val pinnedLabel = stringResource(R.string.home_pinned_cd)
+    val rowDescription = remember(doc.displayName, badgeText, sizeText, timeText, doc.isPinned, pinnedLabel) {
+        buildList {
+            add(doc.displayName)
+            add(badgeText)
+            if (sizeText.isNotEmpty()) add(sizeText)
+            add(timeText)
+            if (doc.isPinned) add(pinnedLabel)
+        }.joinToString(", ")
     }
 
     val (spineColor, spineTextColor) = formatAccentColors(doc.category)
@@ -316,65 +362,77 @@ private fun DocumentListRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .clickable(
+                onClickLabel = stringResource(R.string.home_action_open_doc),
+                onClick = onClick,
+            )
+            .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Editorial folio spine tab — crisp typographic format label instead of generic icon tile
-        Box(
+        Row(
             modifier = Modifier
-                .width(44.dp)
-                .height(48.dp)
-                .clip(RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 10.dp, bottomEnd = 10.dp))
-                .background(spineColor),
-            contentAlignment = Alignment.Center,
+                .weight(1f)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = rowDescription
+                },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = doc.format.shortBadge(),
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                color = spineTextColor,
-            )
-        }
+            // Editorial folio spine tab — crisp typographic format label instead of generic icon tile
+            Box(
+                modifier = Modifier
+                    .width(44.dp)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 10.dp, bottomEnd = 10.dp))
+                    .background(spineColor),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = spineTextColor,
+                )
+            }
 
-        Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(12.dp))
 
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Text(
-                text = doc.displayName,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (sizeText.isNotEmpty()) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = doc.displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (sizeText.isNotEmpty()) {
+                        Text(
+                            text = sizeText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Text(
-                        text = sizeText,
+                        text = timeText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(
-                    text = timeText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            }
+
+            if (doc.isPinned) {
+                Icon(
+                    imageVector = Icons.Filled.PushPin,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier
+                        .padding(end = 4.dp)
+                        .size(16.dp),
                 )
             }
-        }
-
-        if (doc.isPinned) {
-            Icon(
-                imageVector = Icons.Filled.PushPin,
-                contentDescription = "Pinned",
-                tint = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier
-                    .padding(end = 4.dp)
-                    .size(16.dp),
-            )
         }
 
         var menuOpen by remember { mutableStateOf(false) }
@@ -382,7 +440,7 @@ private fun DocumentListRow(
             IconButton(onClick = { menuOpen = true }) {
                 Icon(
                     imageVector = Icons.Outlined.MoreVert,
-                    contentDescription = "Document actions",
+                    contentDescription = stringResource(R.string.home_doc_actions_cd, doc.displayName),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -391,7 +449,13 @@ private fun DocumentListRow(
                 onDismissRequest = { menuOpen = false },
             ) {
                 DropdownMenuItem(
-                    text = { Text(if (doc.isPinned) "Unpin" else "Pin to top") },
+                    text = {
+                        Text(
+                            stringResource(
+                                if (doc.isPinned) R.string.home_action_unpin else R.string.home_action_pin,
+                            ),
+                        )
+                    },
                     leadingIcon = {
                         Icon(
                             imageVector = if (doc.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
@@ -405,7 +469,7 @@ private fun DocumentListRow(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Remove from recent") },
+                    text = { Text(stringResource(R.string.home_action_remove)) },
                     leadingIcon = {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = null)
                     },
@@ -448,12 +512,12 @@ private fun EmptyReadingRoom(
         OpisBrandMark(size = 52.dp)
         Spacer(Modifier.height(20.dp))
         Text(
-            text = "Read documents cleanly, offline",
+            text = stringResource(R.string.home_empty_title),
             style = MaterialTheme.typography.headlineMedium,
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "Open PDF, Word, Excel, PowerPoint, OpenDocument, CSV, Markdown, JSON, XML, and log files from your device or choose Opis 365 from any app's Open with menu.",
+            text = stringResource(R.string.home_empty_body),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -461,7 +525,7 @@ private fun EmptyReadingRoom(
         Button(onClick = onOpenDocumentPicker) {
             Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Choose a file")
+            Text(stringResource(R.string.home_choose_file))
         }
     }
 }
