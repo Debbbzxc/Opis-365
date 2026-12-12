@@ -71,7 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
@@ -148,7 +148,7 @@ fun ViewerScreen(
     onSavePosition: (SavedReadingPosition) -> Unit,
     onImmersiveChanged: (Boolean) -> Unit,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val systemDark = isSystemInDarkTheme()
     val isDarkSurface = when (preferences.readingTheme) {
@@ -591,7 +591,7 @@ fun ViewerScreen(
                                     showOutlineSheet = showOutlineOrNotes,
                                     onDismissOutline = { showOutlineOrNotes = false },
                                     onPageChanged = { idx, total ->
-                                        pdfPageBadge = context.getString(
+                                        pdfPageBadge = resources.getString(
                                             R.string.viewer_badge_pdf_page,
                                             idx + 1,
                                             total,
@@ -615,7 +615,7 @@ fun ViewerScreen(
                                     showOutlineSheet = showOutlineOrNotes,
                                     onDismissOutline = { showOutlineOrNotes = false },
                                     onPageChanged = { idx, total ->
-                                        pdfPageBadge = context.getString(
+                                        pdfPageBadge = resources.getString(
                                             R.string.viewer_badge_doc_page,
                                             state.metadata.format.shortBadge(),
                                             idx + 1,
@@ -672,7 +672,7 @@ fun ViewerScreen(
                                     onDismissNotes = { showOutlineOrNotes = false },
                                     onSlideChanged = { idx, total, hasNotes ->
                                         slideHasNotes = hasNotes
-                                        pdfPageBadge = context.getString(
+                                        pdfPageBadge = resources.getString(
                                             R.string.viewer_badge_slide,
                                             state.metadata.format.shortBadge(),
                                             idx + 1,

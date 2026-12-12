@@ -1,6 +1,6 @@
 package com.opis365.viewer.ui.viewer
 
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
@@ -437,7 +437,7 @@ private fun StyledRunsText(
     val linkListener = remember(uriHandler) {
         LinkInteractionListener { annotation ->
             val url = (annotation as? LinkAnnotation.Url)?.url?.trim() ?: return@LinkInteractionListener
-            val scheme = runCatching { Uri.parse(url).scheme?.lowercase() }.getOrNull()
+            val scheme = runCatching { url.toUri().scheme?.lowercase() }.getOrNull()
             if (scheme in ALLOWED_LINK_SCHEMES) {
                 runCatching { uriHandler.openUri(url) }
             }

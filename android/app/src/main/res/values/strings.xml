@@ -52,7 +52,7 @@
     <string name="viewer_badge_doc_page">%1$s · Page %2$d of %3$d</string>
     <string name="viewer_badge_slide">%1$s · Slide %2$d of %3$d</string>
     <string name="viewer_zoom_reset_label">%1$d%% · Reset</string>
-    <string name="viewer_zoom_reset_cd">Reset zoom, currently %1$d percent</string>
+    <string name="viewer_zoom_reset_cd">Reset zoom, %1$d%%</string>
 
     <!-- Appearance & Info sheets and Password dialog -->
     <string name="sheet_appearance_title">Appearance</string>
