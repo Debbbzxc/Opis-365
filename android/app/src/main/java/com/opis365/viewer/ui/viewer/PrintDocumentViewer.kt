@@ -1,15 +1,11 @@
 package com.opis365.viewer.ui.viewer
 
 import android.annotation.SuppressLint
-import android.content.Intent
-import android.net.Uri
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
-import android.webkit.WebResourceRequest
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -33,7 +29,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,13 +36,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.opis365.viewer.data.SavedReadingPosition
 import kotlinx.coroutines.delay
 import uniffi.opis_core.PrintDocument
-import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
@@ -55,8 +48,8 @@ import java.io.File
 fun PrintDocumentViewer(
     document: PrintDocument,
     isDarkSurface: Boolean,
-    mobileView: Boolean = false,
-    fontScale: Float = 1.0f,
+    mobileView: Boolean,
+    fontScale: Float,
     searchQuery: String,
     searchStepRequest: Pair<Boolean, Long>?,
     initialPosition: SavedReadingPosition,
@@ -68,17 +61,23 @@ fun PrintDocumentViewer(
     onToggleImmersive: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val latestOnPageChanged by rememberUpdatedState(onPageChanged)
     val latestOnSearchUpdated by rememberUpdatedState(onSearchMatchesUpdated)
     val latestOnPositionChanged by rememberUpdatedState(onPositionChanged)
     val latestOnToggleImmersive by rememberUpdatedState(onToggleImmersive)
     val latestMobileView by rememberUpdatedState(mobileView)
+    val latestImageCacheDir by rememberUpdatedState(document.imageCacheDir)
 
     val deskBgHex = remember(isDarkSurface) {
         if (isDarkSurface) "#1E1E1E" else "#E6E6E6"
     }
+    val latestDeskBgHex by rememberUpdatedState(deskBgHex)
+    val latestIsDarkSurface by rememberUpdatedState(isDarkSurface)
     val effectiveFontScale = if (mobileView) fontScale else 1.0f
+
+    var latestScrollY by remember(document) {
+        mutableIntStateOf(initialPosition.scrollOffset.coerceAtLeast(0))
+    }
 
     val fullHtml = remember(document, mobileView, effectiveFontScale) {
         if (mobileView) {
@@ -86,20 +85,19 @@ fun PrintDocumentViewer(
                 doc = document,
                 isDarkSurface = isDarkSurface,
                 fontScale = effectiveFontScale,
-                initialScrollY = initialPosition.scrollOffset,
+                initialScrollY = latestScrollY,
             )
         } else {
             buildPaginatedPrintHtml(
                 doc = document,
                 deskBgHex = deskBgHex,
-                initialScrollY = initialPosition.scrollOffset,
+                initialScrollY = latestScrollY,
             )
         }
     }
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
-    var baselineScale by remember { mutableFloatStateOf(0f) }
-    var currentScale by remember { mutableFloatStateOf(0f) }
+    val scaleState = rememberWebViewScaleState()
 
     var currentPageZero by remember(document) {
         mutableIntStateOf(initialPosition.pageOrRow.coerceAtLeast(0))
@@ -108,11 +106,7 @@ fun PrintDocumentViewer(
     var showPagePill by remember { mutableStateOf(false) }
     var pillActivitySeq by remember { mutableIntStateOf(0) }
 
-    val zoomRatio = if (baselineScale > 0f && currentScale > 0f) {
-        (currentScale / baselineScale).coerceAtLeast(0.5f)
-    } else {
-        1f
-    }
+    val zoomRatio = scaleState.zoomRatio
 
     LaunchedEffect(pillActivitySeq) {
         if (pillActivitySeq > 0) {
@@ -125,6 +119,13 @@ fun PrintDocumentViewer(
         if (mobileView) {
             showPagePill = false
         }
+    }
+
+    LaunchedEffect(isDarkSurface, deskBgHex, webViewRef) {
+        webViewRef?.evaluateJavascript(
+            "window.opisApplyTheme && window.opisApplyTheme('$deskBgHex', $isDarkSurface);",
+            null,
+        )
     }
 
     LaunchedEffect(searchQuery, webViewRef) {
@@ -158,18 +159,6 @@ fun PrintDocumentViewer(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
                     )
-                    settings.apply {
-                        javaScriptEnabled = true
-                        blockNetworkLoads = true
-                        allowFileAccess = true
-                        allowContentAccess = false
-                        builtInZoomControls = true
-                        displayZoomControls = false
-                        useWideViewPort = true
-                        loadWithOverviewMode = true
-                        setSupportZoom(true)
-                        textZoom = 100
-                    }
 
                     val bridge = object {
                         @JavascriptInterface
@@ -177,8 +166,10 @@ fun PrintDocumentViewer(
                             post {
                                 val safePage = pageZero.coerceAtLeast(0)
                                 val safeTotal = totalPages.coerceAtLeast(1)
+                                val safeScrollY = scrollY.coerceAtLeast(0)
                                 currentPageZero = safePage
                                 totalPagesCount = safeTotal
+                                latestScrollY = safeScrollY
                                 if (fromUserScroll && !latestMobileView) {
                                     showPagePill = true
                                     pillActivitySeq++
@@ -187,7 +178,7 @@ fun PrintDocumentViewer(
                                 latestOnPositionChanged(
                                     SavedReadingPosition(
                                         pageOrRow = safePage,
-                                        scrollOffset = scrollY.coerceAtLeast(0),
+                                        scrollOffset = safeScrollY,
                                     ),
                                 )
                             }
@@ -215,59 +206,29 @@ fun PrintDocumentViewer(
                         false
                     }
 
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(
-                            view: WebView?,
-                            request: WebResourceRequest?,
-                        ): Boolean {
-                            val url = request?.url ?: return true
-                            if (url.scheme == "http" || url.scheme == "https" || url.scheme == "mailto") {
-                                runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, url))
-                                }
-                            }
-                            return true
-                        }
-
-                        override fun onScaleChanged(view: WebView?, oldScale: Float, newScale: Float) {
-                            super.onScaleChanged(view, oldScale, newScale)
-                            if (baselineScale <= 0f) {
-                                baselineScale = newScale
-                            }
-                            currentScale = newScale
-                        }
-
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            super.onPageFinished(view, url)
-                            view?.postDelayed({
-                                @Suppress("DEPRECATION")
-                                val s = view.scale
-                                if (baselineScale <= 0f && s > 0f) {
-                                    baselineScale = s
-                                    currentScale = s
-                                }
-                            }, 160)
-                        }
-                    }
+                    configureSecureDocumentWebView(
+                        webView = this,
+                        imageCacheDirProvider = { latestImageCacheDir },
+                        scaleState = scaleState,
+                        onPageFinished = { wv ->
+                            wv.evaluateJavascript(
+                                "window.opisApplyTheme && window.opisApplyTheme('$latestDeskBgHex', $latestIsDarkSurface);",
+                                null,
+                            )
+                        },
+                    )
 
                     tag = fullHtml
-                    val baseUri = Uri.fromFile(File(document.imageCacheDir)).toString().trimEnd('/') + "/"
-                    loadDataWithBaseURL(baseUri, fullHtml, "text/html", "UTF-8", null)
+                    loadDataWithBaseURL(VIRTUAL_MEDIA_BASE_URL, fullHtml, "text/html", "UTF-8", null)
                     webViewRef = this
                 }
             },
             update = { wv ->
                 if (wv.tag !== fullHtml) {
                     wv.tag = fullHtml
-                    baselineScale = 0f
-                    currentScale = 0f
-                    val baseUri = Uri.fromFile(File(document.imageCacheDir)).toString().trimEnd('/') + "/"
-                    wv.loadDataWithBaseURL(baseUri, fullHtml, "text/html", "UTF-8", null)
-                } else {
-                    wv.evaluateJavascript(
-                        "window.opisApplyTheme && window.opisApplyTheme('$deskBgHex', $isDarkSurface);",
-                        null,
-                    )
+                    resetWebViewZoom(wv, scaleState)
+                    scaleState.reset()
+                    wv.loadDataWithBaseURL(VIRTUAL_MEDIA_BASE_URL, fullHtml, "text/html", "UTF-8", null)
                 }
             },
         )
@@ -297,18 +258,7 @@ fun PrintDocumentViewer(
         ZoomResetPill(
             scale = zoomRatio,
             visible = zoomRatio > 1.05f,
-            onReset = {
-                val wv = webViewRef ?: return@ZoomResetPill
-                if (baselineScale > 0f && currentScale > baselineScale) {
-                    val factor = (baselineScale / currentScale).coerceIn(0.05f, 1.0f)
-                    wv.zoomBy(factor)
-                    currentScale = baselineScale
-                } else {
-                    while (wv.zoomOut()) {
-                        // Zoom out to overview fit
-                    }
-                }
-            },
+            onReset = { resetWebViewZoom(webViewRef, scaleState) },
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 12.dp, end = 12.dp),
@@ -348,67 +298,6 @@ fun PrintDocumentViewer(
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-private fun buildBundledFontFaceCss(): String {
-    data class FontVariant(val file: String, val weight: Int, val style: String)
-    data class FontGroup(val families: List<String>, val variants: List<FontVariant>)
-
-    val groups = listOf(
-        FontGroup(
-            families = listOf("Calibri", "Carlito"),
-            variants = listOf(
-                FontVariant("Carlito-Regular.ttf", 400, "normal"),
-                FontVariant("Carlito-Bold.ttf", 700, "normal"),
-                FontVariant("Carlito-Italic.ttf", 400, "italic"),
-                FontVariant("Carlito-BoldItalic.ttf", 700, "italic"),
-            ),
-        ),
-        FontGroup(
-            families = listOf("Cambria", "Caladea"),
-            variants = listOf(
-                FontVariant("Caladea-Regular.ttf", 400, "normal"),
-                FontVariant("Caladea-Bold.ttf", 700, "normal"),
-                FontVariant("Caladea-Italic.ttf", 400, "italic"),
-                FontVariant("Caladea-BoldItalic.ttf", 700, "italic"),
-            ),
-        ),
-        FontGroup(
-            families = listOf("Arial", "Liberation Sans"),
-            variants = listOf(
-                FontVariant("LiberationSans-Regular.ttf", 400, "normal"),
-                FontVariant("LiberationSans-Bold.ttf", 700, "normal"),
-                FontVariant("LiberationSans-Italic.ttf", 400, "italic"),
-            ),
-        ),
-        FontGroup(
-            families = listOf("Times New Roman", "Liberation Serif"),
-            variants = listOf(
-                FontVariant("LiberationSerif-Regular.ttf", 400, "normal"),
-                FontVariant("LiberationSerif-Bold.ttf", 700, "normal"),
-                FontVariant("LiberationSerif-Italic.ttf", 400, "italic"),
-            ),
-        ),
-        FontGroup(
-            families = listOf("Courier New", "Consolas", "Liberation Mono"),
-            variants = listOf(
-                FontVariant("LiberationMono-Regular.ttf", 400, "normal"),
-                FontVariant("LiberationMono-Bold.ttf", 700, "normal"),
-            ),
-        ),
-    )
-
-    return buildString {
-        for (group in groups) {
-            for (family in group.families) {
-                for (v in group.variants) {
-                    appendLine(
-                        "  @font-face { font-family: '$family'; src: url('file:///android_asset/fonts/${v.file}') format('truetype'); font-weight: ${v.weight}; font-style: ${v.style}; }",
-                    )
                 }
             }
         }
@@ -657,6 +546,8 @@ $SHARED_DOCX_CONTENT_CSS
           window.scrollTo(0, targetScrollY);
         }, 60);
       }
+
+      $DEFENSIVE_LINK_CLICK_JS
     })();
   </script>
 </body>
@@ -1202,6 +1093,8 @@ $SHARED_DOCX_CONTENT_CSS
       }
 
       runLayout();
+
+      $DEFENSIVE_LINK_CLICK_JS
     })();
   </script>
 </body>

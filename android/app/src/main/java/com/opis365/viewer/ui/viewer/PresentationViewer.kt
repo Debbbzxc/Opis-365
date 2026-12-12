@@ -1,14 +1,10 @@
 package com.opis365.viewer.ui.viewer
 
 import android.annotation.SuppressLint
-import android.content.Intent
-import android.net.Uri
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ViewGroup
-import android.webkit.WebResourceRequest
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -16,7 +12,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,8 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,7 +61,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.opis_core.DocBlock
 import uniffi.opis_core.PresentationDocument
-import java.io.File
 import kotlin.math.abs
 
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
@@ -97,7 +92,6 @@ fun PresentationViewer(
         return
     }
 
-    val context = LocalContext.current
     val safeStartSlide = initialPosition.pageOrRow.coerceIn(0, slides.lastIndex)
     var currentSlideIndex by rememberSaveable(presentation.metadata.fileName, slides.size) {
         mutableIntStateOf(safeStartSlide)
@@ -107,8 +101,10 @@ fun PresentationViewer(
     val deskBgHex = remember(isDarkSurface) {
         if (isDarkSurface) "#141414" else "#E6E3DC"
     }
+    val latestDeskBgHex by rememberUpdatedState(deskBgHex)
+    val latestImageCacheDir by rememberUpdatedState(presentation.imageCacheDir)
 
-    val stageHtml = remember(presentation, deskBgHex) {
+    val stageHtml = remember(presentation) {
         buildPresentationStageHtml(
             presentation = presentation,
             deskBgHex = deskBgHex,
@@ -117,14 +113,8 @@ fun PresentationViewer(
     }
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
-    var baselineScale by remember { mutableFloatStateOf(0f) }
-    var currentScale by remember { mutableFloatStateOf(0f) }
-
-    val zoomRatio = if (baselineScale > 0f && currentScale > 0f) {
-        (currentScale / baselineScale).coerceAtLeast(0.5f)
-    } else {
-        1f
-    }
+    val scaleState = rememberWebViewScaleState()
+    val zoomRatio = scaleState.zoomRatio
 
     val latestOnSlideChanged by rememberUpdatedState(onSlideChanged)
     val latestOnPositionChanged by rememberUpdatedState(onPositionChanged)
@@ -152,6 +142,13 @@ fun PresentationViewer(
     LaunchedEffect(searchQuery, webViewRef) {
         val quoted = JSONObject.quote(searchQuery.trim())
         webViewRef?.evaluateJavascript("window.opisHighlightQuery && window.opisHighlightQuery($quoted);", null)
+    }
+
+    LaunchedEffect(deskBgHex, webViewRef) {
+        webViewRef?.evaluateJavascript(
+            "document.documentElement.style.setProperty('--desk-bg', '$deskBgHex');",
+            null,
+        )
     }
 
     DisposableEffect(Unit) {
@@ -220,18 +217,6 @@ fun PresentationViewer(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                             )
-                            settings.apply {
-                                javaScriptEnabled = true
-                                blockNetworkLoads = true
-                                allowFileAccess = true
-                                allowContentAccess = false
-                                builtInZoomControls = true
-                                displayZoomControls = false
-                                useWideViewPort = true
-                                loadWithOverviewMode = true
-                                setSupportZoom(true)
-                                textZoom = 100
-                            }
 
                             val gestureDetector = GestureDetector(
                                 ctx,
@@ -271,64 +256,39 @@ fun PresentationViewer(
                                 false
                             }
 
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView?,
-                                    request: WebResourceRequest?,
-                                ): Boolean {
-                                    val url = request?.url ?: return true
-                                    if (url.scheme == "http" || url.scheme == "https" || url.scheme == "mailto") {
-                                        runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, url))
-                                        }
-                                    }
-                                    return true
-                                }
+                            configureSecureDocumentWebView(
+                                webView = this,
+                                imageCacheDirProvider = { latestImageCacheDir },
+                                scaleState = scaleState,
+                                onPageFinished = { wv ->
+                                    wv.evaluateJavascript(
+                                        "document.documentElement.style.setProperty('--desk-bg', '$latestDeskBgHex');",
+                                        null,
+                                    )
+                                    wv.evaluateJavascript(
+                                        "window.opisShowSlide && window.opisShowSlide($latestSlideIndex);",
+                                        null,
+                                    )
+                                    val q = JSONObject.quote(latestSearchQuery.trim())
+                                    wv.evaluateJavascript(
+                                        "window.opisHighlightQuery && window.opisHighlightQuery($q);",
+                                        null,
+                                    )
+                                },
+                            )
 
-                                override fun onScaleChanged(view: WebView?, oldScale: Float, newScale: Float) {
-                                    super.onScaleChanged(view, oldScale, newScale)
-                                    if (baselineScale <= 0f) {
-                                        baselineScale = newScale
-                                    }
-                                    currentScale = newScale
-                                }
-
-                                override fun onPageFinished(view: WebView?, url: String?) {
-                                    super.onPageFinished(view, url)
-                                    view?.postDelayed({
-                                        @Suppress("DEPRECATION")
-                                        val s = view.scale
-                                        if (baselineScale <= 0f && s > 0f) {
-                                            baselineScale = s
-                                            currentScale = s
-                                        }
-                                        view.evaluateJavascript(
-                                            "window.opisShowSlide && window.opisShowSlide($latestSlideIndex);",
-                                            null,
-                                        )
-                                        val q = JSONObject.quote(latestSearchQuery.trim())
-                                        view.evaluateJavascript(
-                                            "window.opisHighlightQuery && window.opisHighlightQuery($q);",
-                                            null,
-                                        )
-                                    }, 140)
-                                }
-                            }
-
-                            val baseUri = if (presentation.imageCacheDir.isNotBlank()) {
-                                Uri.fromFile(File(presentation.imageCacheDir)).toString().trimEnd('/') + "/"
-                            } else {
-                                "file:///"
-                            }
-                            loadDataWithBaseURL(baseUri, stageHtml, "text/html", "UTF-8", null)
+                            tag = stageHtml
+                            loadDataWithBaseURL(VIRTUAL_MEDIA_BASE_URL, stageHtml, "text/html", "UTF-8", null)
                             webViewRef = this
                         }
                     },
                     update = { wv ->
-                        wv.evaluateJavascript(
-                            "document.documentElement.style.setProperty('--desk-bg', '$deskBgHex');",
-                            null,
-                        )
+                        if (wv.tag !== stageHtml) {
+                            wv.tag = stageHtml
+                            resetWebViewZoom(wv, scaleState)
+                            scaleState.reset()
+                            wv.loadDataWithBaseURL(VIRTUAL_MEDIA_BASE_URL, stageHtml, "text/html", "UTF-8", null)
+                        }
                     },
                 )
             }
@@ -336,18 +296,7 @@ fun PresentationViewer(
             ZoomResetPill(
                 scale = zoomRatio,
                 visible = zoomRatio > 1.05f,
-                onReset = {
-                    val wv = webViewRef ?: return@ZoomResetPill
-                    if (baselineScale > 0f && currentScale > baselineScale) {
-                        val factor = (baselineScale / currentScale).coerceIn(0.05f, 1.0f)
-                        wv.zoomBy(factor)
-                        currentScale = baselineScale
-                    } else {
-                        while (wv.zoomOut()) {
-                            // Zoom out to overview fit
-                        }
-                    }
-                },
+                onReset = { resetWebViewZoom(webViewRef, scaleState) },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 12.dp, end = 12.dp),
@@ -365,7 +314,8 @@ fun PresentationViewer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .padding(top = 10.dp, bottom = 92.dp),
+                    .padding(top = 10.dp, bottom = 92.dp)
+                    .selectableGroup(),
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -375,7 +325,11 @@ fun PresentationViewer(
                         modifier = Modifier
                             .widthIn(min = 56.dp, max = 140.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { currentSlideIndex = idx },
+                            .selectable(
+                                selected = selected,
+                                role = Role.Tab,
+                                onClick = { currentSlideIndex = idx },
+                            ),
                         shape = RoundedCornerShape(10.dp),
                         color = if (selected) {
                             MaterialTheme.colorScheme.primaryContainer
@@ -454,6 +408,7 @@ private fun buildPresentationStageHtml(
 ): String {
     val slideW = presentation.slideWidthPt.coerceIn(240f, 2400f)
     val slideH = presentation.slideHeightPt.coerceIn(180f, 1800f)
+    val fontFacesCss = buildBundledFontFaceCss()
 
     val slidesArray = JSONArray()
     for (slide in presentation.slides) {
@@ -471,6 +426,7 @@ private fun buildPresentationStageHtml(
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes"/>
 <style>
+$fontFacesCss
   :root {
     --desk-bg: $deskBgHex;
   }
@@ -623,6 +579,8 @@ private fun buildPresentationStageHtml(
 
       window.addEventListener('resize', fitSlide);
       window.opisShowSlide(activeIdx);
+
+      $DEFENSIVE_LINK_CLICK_JS
     })();
   </script>
 </body>
