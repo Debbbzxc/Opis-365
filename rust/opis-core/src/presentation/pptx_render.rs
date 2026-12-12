@@ -522,14 +522,12 @@ fn render_pptx_tx_body(
                     }
 
                     let escaped = escape_html(t);
-                    if let Some(ref url) = link_url {
-                        runs_html.push_str(&format!(
-                            "<a href=\"{}\" style=\"{style}\">{escaped}</a>",
-                            escape_html(url)
-                        ));
-                    } else {
-                        runs_html.push_str(&format!("<span style=\"{style}\">{escaped}</span>"));
-                    }
+                    crate::sanitize::push_link_or_span(
+                        &mut runs_html,
+                        link_url.as_deref(),
+                        &style,
+                        &escaped,
+                    );
 
                     plain_buf.push_str(t);
                     if ctx.collect_blocks {

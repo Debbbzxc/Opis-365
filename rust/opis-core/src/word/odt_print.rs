@@ -417,16 +417,7 @@ fn render_odt_inline(
         }
 
         let escaped = escape_html(txt);
-        if let Some(url) = link_href {
-            html_out.push_str(&format!(
-                "<a href=\"{}\" style=\"{css}\">{escaped}</a>",
-                escape_html(url)
-            ));
-        } else if !css.is_empty() {
-            html_out.push_str(&format!("<span style=\"{css}\">{escaped}</span>"));
-        } else {
-            html_out.push_str(&escaped);
-        }
+        crate::sanitize::push_link_or_span(html_out, link_href, &css, &escaped);
     };
 
     if !node.text.is_empty() {

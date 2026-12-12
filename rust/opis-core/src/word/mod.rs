@@ -13,7 +13,7 @@ mod rtf;
 pub use doc_legacy::ole_cfb_has_stream;
 
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::BufReader;
 use std::path::Path;
 
 use quick_xml::events::Event;
@@ -85,10 +85,7 @@ pub(super) fn read_zip_entry_string(
     archive: &mut ZipArchive<BufReader<File>>,
     name: &str,
 ) -> Option<String> {
-    let mut entry = archive.by_name(name).ok()?;
-    let mut s = String::new();
-    entry.read_to_string(&mut s).ok()?;
-    Some(s)
+    crate::zip_safe::read_zip_string_limited(archive, name, crate::zip_safe::MAX_ZIP_TEXT_BYTES)
 }
 
 pub(super) fn extract_zip_media(
@@ -96,15 +93,23 @@ pub(super) fn extract_zip_media(
     zip_path: &str,
     out_dir: &Path,
 ) -> Option<String> {
-    let mut entry = archive.by_name(zip_path).ok()?;
-    if entry.size() > 20 * 1024 * 1024 {
-        return None;
+    {
+        let entry = archive.by_name(zip_path).ok()?;
+        if entry.size() > crate::zip_safe::MAX_ZIP_MEDIA_BYTES {
+            return None;
+        }
     }
     std::fs::create_dir_all(out_dir).ok()?;
     let safe_name = zip_path.replace(['/', '\\'], "_");
     let dest = out_dir.join(safe_name);
-    let mut out = File::create(&dest).ok()?;
-    std::io::copy(&mut entry, &mut out).ok()?;
+    if !crate::zip_safe::write_zip_entry_limited(
+        archive,
+        zip_path,
+        &dest,
+        crate::zip_safe::MAX_ZIP_MEDIA_BYTES,
+    ) {
+        return None;
+    }
     Some(dest.to_string_lossy().into_owned())
 }
 

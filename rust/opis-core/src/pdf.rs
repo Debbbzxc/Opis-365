@@ -178,7 +178,16 @@ fn extract_pdf_outline(doc: &Document, pages: &BTreeMap<u32, ObjectId>) -> Vec<O
         return items;
     };
 
-    walk_outline(doc, first_ref, 1, &page_id_to_index, &mut items, 0);
+    let mut visited = std::collections::HashSet::new();
+    walk_outline(
+        doc,
+        first_ref,
+        1,
+        &page_id_to_index,
+        &mut items,
+        0,
+        &mut visited,
+    );
     items
 }
 
@@ -189,12 +198,16 @@ fn walk_outline(
     page_map: &std::collections::HashMap<ObjectId, u32>,
     out: &mut Vec<OutlineItem>,
     depth_guard: usize,
+    visited: &mut std::collections::HashSet<ObjectId>,
 ) {
     if depth_guard > 200 || out.len() > 300 {
         return;
     }
     let mut cur = Some(node_id);
     while let Some(id) = cur {
+        if !visited.insert(id) {
+            break;
+        }
         let Ok(dict) = doc.get_dictionary(id) else {
             break;
         };
@@ -212,7 +225,15 @@ fn walk_outline(
             });
         }
         if let Ok(child_ref) = dict.get(b"First").and_then(|o| o.as_reference()) {
-            walk_outline(doc, child_ref, level + 1, page_map, out, depth_guard + 1);
+            walk_outline(
+                doc,
+                child_ref,
+                level + 1,
+                page_map,
+                out,
+                depth_guard + 1,
+                visited,
+            );
         }
         cur = dict.get(b"Next").ok().and_then(|o| o.as_reference().ok());
         if out.len() > 300 {
@@ -252,4 +273,61 @@ fn resolve_dest_page(
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lopdf::{Dictionary, StringFormat};
+
+    #[test]
+    fn walk_outline_stops_on_cyclic_next_and_first_pointers() {
+        let mut doc = Document::with_version("1.5");
+        let id_a: ObjectId = (10, 0);
+        let id_b: ObjectId = (11, 0);
+        let id_c: ObjectId = (12, 0);
+
+        // Node A -> Next: B, First: C
+        let mut dict_a = Dictionary::new();
+        dict_a.set(
+            "Title",
+            Object::String(b"Chapter 1".to_vec(), StringFormat::Literal),
+        );
+        dict_a.set("Next", Object::Reference(id_b));
+        dict_a.set("First", Object::Reference(id_c));
+
+        // Node B -> Next: A (cycle on Next)
+        let mut dict_b = Dictionary::new();
+        dict_b.set(
+            "Title",
+            Object::String(b"Chapter 2".to_vec(), StringFormat::Literal),
+        );
+        dict_b.set("Next", Object::Reference(id_a));
+
+        // Node C -> First: A (cycle on First back to ancestor)
+        let mut dict_c = Dictionary::new();
+        dict_c.set(
+            "Title",
+            Object::String(b"Section 1.1".to_vec(), StringFormat::Literal),
+        );
+        dict_c.set("First", Object::Reference(id_a));
+
+        doc.objects.insert(id_a, Object::Dictionary(dict_a));
+        doc.objects.insert(id_b, Object::Dictionary(dict_b));
+        doc.objects.insert(id_c, Object::Dictionary(dict_c));
+
+        let page_map = std::collections::HashMap::new();
+        let mut out = Vec::new();
+        let mut visited = std::collections::HashSet::new();
+
+        walk_outline(&doc, id_a, 1, &page_map, &mut out, 0, &mut visited);
+
+        assert_eq!(out.len(), 3);
+        assert_eq!(out[0].title, "Chapter 1");
+        assert_eq!(out[0].level, 1);
+        assert_eq!(out[1].title, "Section 1.1");
+        assert_eq!(out[1].level, 2);
+        assert_eq!(out[2].title, "Chapter 2");
+        assert_eq!(out[2].level, 1);
+    }
 }

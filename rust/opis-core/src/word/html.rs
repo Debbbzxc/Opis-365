@@ -5,18 +5,7 @@ use crate::model::{DocBlock, OutlineItem, PrintDocument, TextRun, WordDocument};
 use super::plain_text_from_runs;
 
 pub(super) fn escape_html(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            _ => out.push(ch),
-        }
-    }
-    out
+    crate::sanitize::escape_html(s)
 }
 
 pub(super) fn sanitize_hex_color(raw: &str) -> Option<String> {
@@ -90,18 +79,7 @@ pub(super) fn word_doc_to_print_doc(doc: WordDocument, image_cache_dir: &str) ->
             }
 
             let escaped = escape_html(&r.text).replace('\n', "<br/>");
-            if let Some(ref url) = r.link_url {
-                out.push_str(&format!(
-                    "<a href=\"{}\" style=\"{}\">{}</a>",
-                    escape_html(url),
-                    style,
-                    escaped
-                ));
-            } else if !style.is_empty() {
-                out.push_str(&format!("<span style=\"{}\">{}</span>", style, escaped));
-            } else {
-                out.push_str(&escaped);
-            }
+            crate::sanitize::push_link_or_span(out, r.link_url.as_deref(), &style, &escaped);
         }
     };
 
@@ -228,33 +206,76 @@ pub(super) fn word_doc_to_print_doc(doc: WordDocument, image_cache_dir: &str) ->
 }
 
 pub(super) fn word_font_fallback_css(face: &str) -> String {
-    let cleaned = face.trim().replace(['\'', '"'], "");
-    if cleaned.is_empty() {
-        return "'Calibri', 'Roboto', 'Noto Sans', sans-serif".to_string();
+    crate::sanitize::font_fallback_css_with_default(
+        face,
+        "'Calibri', 'Roboto', 'Noto Sans', sans-serif",
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::DocumentMetadata;
+
+    #[test]
+    fn word_doc_to_print_doc_sanitizes_links_and_keeps_safe_schemes() {
+        let doc = WordDocument {
+            metadata: DocumentMetadata {
+                format: crate::model::DocumentFormat::Docx,
+                category: crate::model::DocumentCategory::Word,
+                file_name: "test.docx".into(),
+                file_size_bytes: 0,
+                mime_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    .into(),
+                title: None,
+                author: None,
+                page_or_sheet_count: None,
+                word_or_row_count: None,
+                is_encrypted: false,
+            },
+            blocks: vec![DocBlock::Paragraph {
+                runs: vec![
+                    TextRun {
+                        text: "bad".into(),
+                        bold: false,
+                        italic: false,
+                        underline: false,
+                        strikethrough: false,
+                        code: false,
+                        link_url: Some("javascript:alert(1)".into()),
+                        color_hex: None,
+                    },
+                    TextRun {
+                        text: "good".into(),
+                        bold: false,
+                        italic: false,
+                        underline: false,
+                        strikethrough: false,
+                        code: false,
+                        link_url: Some("https://opis365.example/docs".into()),
+                        color_hex: None,
+                    },
+                ],
+            }],
+            outline: vec![],
+        };
+
+        let printed = word_doc_to_print_doc(doc, "");
+        assert!(!printed.html_body.contains("javascript:"));
+        assert!(printed.html_body.contains("<span style=\"text-decoration:underline;color:#1a56db;\">bad</span>"));
+        assert!(printed.html_body.contains("<a href=\"https://opis365.example/docs\""));
     }
-    let lower = cleaned.to_ascii_lowercase();
-    match lower.as_str() {
-        "calibri" | "calibri light" | "aptos" | "aptos display" | "segoe ui" | "carlito" => {
-            format!("'{cleaned}', 'Carlito', 'Roboto', 'Noto Sans', sans-serif")
-        }
-        "arial" | "arial narrow" | "helvetica" | "helvetica neue" | "liberation sans" => {
-            format!("'{cleaned}', 'Liberation Sans', 'Roboto', 'Noto Sans', sans-serif")
-        }
-        "cambria" | "georgia" | "caladea" | "palatino" | "garamond" => {
-            format!("'{cleaned}', 'Caladea', 'Georgia', 'Noto Serif', serif")
-        }
-        "times new roman" | "times" | "liberation serif" => {
-            format!("'{cleaned}', 'Liberation Serif', 'Noto Serif', serif")
-        }
-        "consolas" | "courier new" | "courier" | "cascadia code" | "fira code" | "lucida console" => {
-            format!("'{cleaned}', 'Roboto Mono', 'Droid Sans Mono', monospace")
-        }
-        _ if lower.contains("serif") && !lower.contains("sans") => {
-            format!("'{cleaned}', 'Noto Serif', Georgia, serif")
-        }
-        _ if lower.contains("mono") || lower.contains("courier") || lower.contains("code") => {
-            format!("'{cleaned}', 'Roboto Mono', monospace")
-        }
-        _ => format!("'{cleaned}', 'Roboto', 'Noto Sans', sans-serif"),
+
+    #[test]
+    fn word_font_fallback_css_strips_injection_characters() {
+        let css = word_font_fallback_css("Calibri'; position:fixed; content:'x");
+        assert!(!css.contains(';'));
+        assert!(!css.contains(':'));
+        assert!(!css.contains('('));
+        assert!(css.starts_with("'Calibri positionfixed contentx',"));
+        assert_eq!(
+            word_font_fallback_css("';{}()"),
+            "'Calibri', 'Roboto', 'Noto Sans', sans-serif"
+        );
     }
 }

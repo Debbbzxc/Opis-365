@@ -2,9 +2,11 @@ mod detect;
 mod model;
 mod pdf;
 mod presentation;
+mod sanitize;
 mod spreadsheet;
 mod text;
 mod word;
+mod zip_safe;
 
 use std::sync::Arc;
 

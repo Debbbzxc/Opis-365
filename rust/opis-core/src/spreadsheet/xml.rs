@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::BufReader;
 
 use quick_xml::events::Event;
 use quick_xml::Reader;
@@ -105,10 +105,7 @@ pub(super) fn parse_xml_tree(xml: &str) -> Option<XmlNode> {
 }
 
 pub(super) fn read_zip_string(archive: &mut ZipArchive<BufReader<File>>, name: &str) -> Option<String> {
-    let mut entry = archive.by_name(name).ok()?;
-    let mut s = String::new();
-    entry.read_to_string(&mut s).ok()?;
-    Some(s)
+    crate::zip_safe::read_zip_string_limited(archive, name, crate::zip_safe::MAX_ZIP_TEXT_BYTES)
 }
 
 pub(super) fn normalize_zip_rel_path(base_dir: &str, target: &str) -> String {

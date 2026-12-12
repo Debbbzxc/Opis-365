@@ -206,20 +206,12 @@ fn flush_run_text(scope: &mut RenderScope, styles: &DocxStyles, word_count: &mut
     let (_, base_r, _) = styles.resolve(scope.para_props.style_id.as_deref());
     let style = build_run_style_css(&scope.run_props, &base_r, &scope.cur_link);
     let escaped = escape_html(&txt);
-    if let Some(ref url) = scope.cur_link {
-        scope.para_html.push_str(&format!(
-            "<a href=\"{}\" style=\"{}\">{}</a>",
-            escape_html(url),
-            style,
-            escaped
-        ));
-    } else if !style.is_empty() {
-        scope
-            .para_html
-            .push_str(&format!("<span style=\"{}\">{}</span>", style, escaped));
-    } else {
-        scope.para_html.push_str(&escaped);
-    }
+    crate::sanitize::push_link_or_span(
+        &mut scope.para_html,
+        scope.cur_link.as_deref(),
+        &style,
+        &escaped,
+    );
 }
 
 fn field_class_for_instr(instr: &str) -> Option<&'static str> {

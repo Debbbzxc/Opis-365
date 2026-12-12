@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::BufReader;
 use std::path::Path;
 
 use quick_xml::events::Event;
@@ -136,10 +136,7 @@ pub(super) fn find_descendant<'a>(node: &'a XmlNode, local: &str) -> Option<&'a 
 }
 
 pub(super) fn read_zip_string(archive: &mut ZipArchive<BufReader<File>>, name: &str) -> Option<String> {
-    let mut entry = archive.by_name(name).ok()?;
-    let mut s = String::new();
-    entry.read_to_string(&mut s).ok()?;
-    Some(s)
+    crate::zip_safe::read_zip_string_limited(archive, name, crate::zip_safe::MAX_ZIP_TEXT_BYTES)
 }
 
 pub(super) struct ExtractedMedia {
@@ -153,16 +150,24 @@ pub(super) fn extract_zip_media(
     out_dir: &Path,
 ) -> Option<ExtractedMedia> {
     let clean_zip = zip_path.trim_start_matches('/');
-    let mut entry = archive.by_name(clean_zip).ok()?;
-    if entry.size() > 20 * 1024 * 1024 {
-        return None;
+    {
+        let entry = archive.by_name(clean_zip).ok()?;
+        if entry.size() > crate::zip_safe::MAX_ZIP_MEDIA_BYTES {
+            return None;
+        }
     }
     std::fs::create_dir_all(out_dir).ok()?;
     let safe_name = clean_zip.replace(['/', '\\'], "_");
     let dest = out_dir.join(&safe_name);
-    if !dest.exists() {
-        let mut out = File::create(&dest).ok()?;
-        std::io::copy(&mut entry, &mut out).ok()?;
+    if !dest.exists()
+        && !crate::zip_safe::write_zip_entry_limited(
+            archive,
+            clean_zip,
+            &dest,
+            crate::zip_safe::MAX_ZIP_MEDIA_BYTES,
+        )
+    {
+        return None;
     }
     Some(ExtractedMedia {
         full_path: dest.to_string_lossy().into_owned(),
@@ -182,18 +187,7 @@ fn url_encode_filename(name: &str) -> String {
 }
 
 pub(super) fn escape_html(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            _ => out.push(ch),
-        }
-    }
-    out
+    crate::sanitize::escape_html(s)
 }
 
 pub(super) fn sanitize_hex_6(raw: &str) -> Option<String> {
@@ -206,35 +200,7 @@ pub(super) fn sanitize_hex_6(raw: &str) -> Option<String> {
 }
 
 pub(super) fn font_fallback_css(face: &str) -> String {
-    let cleaned = face.trim().replace(['\'', '"'], "");
-    if cleaned.is_empty() {
-        return "'Roboto', 'Noto Sans', sans-serif".to_string();
-    }
-    let lower = cleaned.to_ascii_lowercase();
-    match lower.as_str() {
-        "calibri" | "calibri light" | "aptos" | "aptos display" | "segoe ui" | "carlito" => {
-            format!("'{cleaned}', 'Carlito', 'Roboto', 'Noto Sans', sans-serif")
-        }
-        "arial" | "arial narrow" | "helvetica" | "helvetica neue" | "liberation sans" => {
-            format!("'{cleaned}', 'Liberation Sans', 'Roboto', 'Noto Sans', sans-serif")
-        }
-        "cambria" | "georgia" | "caladea" | "palatino" | "garamond" => {
-            format!("'{cleaned}', 'Caladea', 'Georgia', 'Noto Serif', serif")
-        }
-        "times new roman" | "times" | "liberation serif" => {
-            format!("'{cleaned}', 'Liberation Serif', 'Noto Serif', serif")
-        }
-        "consolas" | "courier new" | "courier" | "cascadia code" | "fira code" | "lucida console" => {
-            format!("'{cleaned}', 'Roboto Mono', 'Droid Sans Mono', monospace")
-        }
-        _ if lower.contains("serif") && !lower.contains("sans") => {
-            format!("'{cleaned}', 'Noto Serif', Georgia, serif")
-        }
-        _ if lower.contains("mono") || lower.contains("courier") || lower.contains("code") => {
-            format!("'{cleaned}', 'Roboto Mono', monospace")
-        }
-        _ => format!("'{cleaned}', 'Roboto', 'Noto Sans', sans-serif"),
-    }
+    crate::sanitize::font_fallback_css_with_default(face, "'Roboto', 'Noto Sans', sans-serif")
 }
 
 pub(super) fn emu_to_pt_f64(emu: f64) -> f64 {
@@ -286,4 +252,25 @@ pub(super) fn natural_slide_key(name: &str) -> (usize, String) {
     let digits: String = name.chars().filter(|c| c.is_ascii_digit()).collect();
     let num = digits.parse::<usize>().unwrap_or(usize::MAX);
     (num, name.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::font_fallback_css;
+
+    #[test]
+    fn font_fallback_css_sanitizes_injection_and_collapses_spaces() {
+        assert_eq!(
+            font_fallback_css("  Times   New\tRoman  "),
+            "'Times New Roman', 'Liberation Serif', 'Noto Serif', serif"
+        );
+        let injected = font_fallback_css("Arial'; color:red; } body {");
+        assert!(!injected.contains(';'));
+        assert!(!injected.contains(':'));
+        assert!(!injected.contains('{'));
+        assert_eq!(
+            font_fallback_css("\"'\\;"),
+            "'Roboto', 'Noto Sans', sans-serif"
+        );
+    }
 }
