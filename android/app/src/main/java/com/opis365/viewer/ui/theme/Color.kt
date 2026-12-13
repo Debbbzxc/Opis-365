@@ -2,120 +2,200 @@ package com.opis365.viewer.ui.theme
 
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// Warm Editorial & Tactile Paper palette
-val PaperLight = Color(0xFFFAF8F4)
-val PaperContainerLowestLight = Color(0xFFFFFFFF)
-val PaperContainerLowLight = Color(0xFFF5F1E9)
-val PaperContainerLight = Color(0xFFF1ECE3)
-val PaperContainerHighLight = Color(0xFFE9E2D4)
-val PaperContainerHighestLight = Color(0xFFE0D7C6)
+// Tactile Folio Material 3 Expressive Light palette
+val FolioAlabasterLight = Color(0xFFF9F6F1)
+val FolioSurfaceLowestLight = Color(0xFFFFFFFF)
+val FolioSurfaceLowLight = Color(0xFFF3EFE7)
+val FolioSurfaceLight = Color(0xFFECE6DC)
+val FolioSurfaceHighLight = Color(0xFFE4DDD1)
+val FolioSurfaceHighestLight = Color(0xFFDBD3C4)
 
-val InkLight = Color(0xFF1C1B18)
-val InkMutedLight = Color(0xFF534F47)
-val OutlineLight = Color(0xFF837D73)
-val OutlineVariantLight = Color(0xFFD3CCC0)
+val FolioInkLight = Color(0xFF18171C)
+val FolioInkMutedLight = Color(0xFF4E4C56)
+val FolioOutlineLight = Color(0xFF7E7B86)
+val FolioOutlineVariantLight = Color(0xFFCFCBC2)
 
-val CobaltLight = Color(0xFF2A5C82)
-val OnCobaltLight = Color(0xFFFFFFFF)
-val CobaltContainerLight = Color(0xFFD5E6F6)
-val OnCobaltContainerLight = Color(0xFF0B2A42)
+val CobaltIndigoLight = Color(0xFF2254B3)
+val OnCobaltIndigoLight = Color(0xFFFFFFFF)
+val CobaltIndigoContainerLight = Color(0xFFD8E4FF)
+val OnCobaltIndigoContainerLight = Color(0xFF001A4D)
 
-val TerracottaLight = Color(0xFFB85A3A)
-val OnTerracottaLight = Color(0xFFFFFFFF)
-val TerracottaContainerLight = Color(0xFFFADDD2)
-val OnTerracottaContainerLight = Color(0xFF3E1508)
+val PersimmonLight = Color(0xFFC24B24)
+val OnPersimmonLight = Color(0xFFFFFFFF)
+val PersimmonContainerLight = Color(0xFFFFDBD0)
+val OnPersimmonContainerLight = Color(0xFF3D0E00)
 
-val SageLight = Color(0xFF4A6B5D)
-val OnSageLight = Color(0xFFFFFFFF)
-val SageContainerLight = Color(0xFFCDE5DA)
-val OnSageContainerLight = Color(0xFF0C261C)
+val BotanicalJadeLight = Color(0xFF186A50)
+val OnBotanicalJadeLight = Color(0xFFFFFFFF)
+val BotanicalJadeContainerLight = Color(0xFFB7F1D8)
+val OnBotanicalJadeContainerLight = Color(0xFF002116)
 
-// Deep Ink Dark palette
-val InkBackgroundDark = Color(0xFF141311)
-val InkSurfaceLowestDark = Color(0xFF0E0D0B)
-val InkSurfaceLowDark = Color(0xFF1A1815)
-val InkSurfaceDark = Color(0xFF211F1B)
-val InkSurfaceHighDark = Color(0xFF2B2823)
-val InkSurfaceHighestDark = Color(0xFF35322C)
+// Tactile Folio Material 3 Expressive Dark palette
+val FolioObsidianDark = Color(0xFF121216)
+val FolioSurfaceLowestDark = Color(0xFF0C0C0F)
+val FolioSurfaceLowDark = Color(0xFF1A1A20)
+val FolioSurfaceDark = Color(0xFF212129)
+val FolioSurfaceHighDark = Color(0xFF2B2B35)
+val FolioSurfaceHighestDark = Color(0xFF363642)
 
-val PaperTextDark = Color(0xFFEDE9E0)
-val PaperMutedDark = Color(0xFFBEB7AA)
-val OutlineDark = Color(0xFF8D867A)
-val OutlineVariantDark = Color(0xFF444038)
+val FolioPaperDark = Color(0xFFECEAEF)
+val FolioPaperMutedDark = Color(0xFFC5C2CE)
+val FolioOutlineDark = Color(0xFF8E8B98)
+val FolioOutlineVariantDark = Color(0xFF43414C)
 
-val CobaltDark = Color(0xFF96C4EA)
-val OnCobaltDark = Color(0xFF0A304D)
-val CobaltContainerDark = Color(0xFF1C4566)
-val OnCobaltContainerDark = Color(0xFFD5E6F6)
+val CobaltIndigoDark = Color(0xFFACC7FF)
+val OnCobaltIndigoDark = Color(0xFF002E6E)
+val CobaltIndigoContainerDark = Color(0xFF173E8C)
+val OnCobaltIndigoContainerDark = Color(0xFFDCE6FF)
 
-val TerracottaDark = Color(0xFFEAA085)
-val OnTerracottaDark = Color(0xFF4B1A09)
-val TerracottaContainerDark = Color(0xFF71301A)
-val OnTerracottaContainerDark = Color(0xFFFADDD2)
+val PersimmonDark = Color(0xFFFFB59D)
+val OnPersimmonDark = Color(0xFF621A02)
+val PersimmonContainerDark = Color(0xFF8C2F10)
+val OnPersimmonContainerDark = Color(0xFFFFDBD0)
 
-val SageDark = Color(0xFFA6CBB9)
-val OnSageDark = Color(0xFF133326)
-val SageContainerDark = Color(0xFF2B4D3E)
-val OnSageContainerDark = Color(0xFFCDE5DA)
+val BotanicalJadeDark = Color(0xFF8CDAB8)
+val OnBotanicalJadeDark = Color(0xFF003827)
+val BotanicalJadeContainerDark = Color(0xFF0B513B)
+val OnBotanicalJadeContainerDark = Color(0xFFB7F1D8)
 
-val WarmEditorialLightScheme = lightColorScheme(
-    primary = CobaltLight,
-    onPrimary = OnCobaltLight,
-    primaryContainer = CobaltContainerLight,
-    onPrimaryContainer = OnCobaltContainerLight,
-    secondary = TerracottaLight,
-    onSecondary = OnTerracottaLight,
-    secondaryContainer = TerracottaContainerLight,
-    onSecondaryContainer = OnTerracottaContainerLight,
-    tertiary = SageLight,
-    onTertiary = OnSageLight,
-    tertiaryContainer = SageContainerLight,
-    onTertiaryContainer = OnSageContainerLight,
-    background = PaperLight,
-    onBackground = InkLight,
-    surface = PaperLight,
-    onSurface = InkLight,
-    surfaceVariant = PaperContainerLight,
-    onSurfaceVariant = InkMutedLight,
-    surfaceContainerLowest = PaperContainerLowestLight,
-    surfaceContainerLow = PaperContainerLowLight,
-    surfaceContainer = PaperContainerLight,
-    surfaceContainerHigh = PaperContainerHighLight,
-    surfaceContainerHighest = PaperContainerHighestLight,
-    outline = OutlineLight,
-    outlineVariant = OutlineVariantLight,
-    error = Color(0xFFBA1A1A),
-    onError = Color(0xFFFFFFFF),
+@Immutable
+data class CategoryPalette(
+    val container: Color,
+    val onContainer: Color,
+    val accent: Color,
 )
 
-val WarmEditorialDarkScheme = darkColorScheme(
-    primary = CobaltDark,
-    onPrimary = OnCobaltDark,
-    primaryContainer = CobaltContainerDark,
-    onPrimaryContainer = OnCobaltContainerDark,
-    secondary = TerracottaDark,
-    onSecondary = OnTerracottaDark,
-    secondaryContainer = TerracottaContainerDark,
-    onSecondaryContainer = OnTerracottaContainerDark,
-    tertiary = SageDark,
-    onTertiary = OnSageDark,
-    tertiaryContainer = SageContainerDark,
-    onTertiaryContainer = OnSageContainerDark,
-    background = InkBackgroundDark,
-    onBackground = PaperTextDark,
-    surface = InkBackgroundDark,
-    onSurface = PaperTextDark,
-    surfaceVariant = InkSurfaceDark,
-    onSurfaceVariant = PaperMutedDark,
-    surfaceContainerLowest = InkSurfaceLowestDark,
-    surfaceContainerLow = InkSurfaceLowDark,
-    surfaceContainer = InkSurfaceDark,
-    surfaceContainerHigh = InkSurfaceHighDark,
-    surfaceContainerHighest = InkSurfaceHighestDark,
-    outline = OutlineDark,
-    outlineVariant = OutlineVariantDark,
+@Immutable
+data class OpisExtendedColors(
+    val pdf: CategoryPalette,
+    val word: CategoryPalette,
+    val spreadsheet: CategoryPalette,
+    val presentation: CategoryPalette,
+    val text: CategoryPalette,
+)
+
+val ExpressiveExtendedLight = OpisExtendedColors(
+    pdf = CategoryPalette(
+        container = Color(0xFFFFE0D6),
+        onContainer = Color(0xFF6E1B08),
+        accent = Color(0xFFC24B24),
+    ),
+    word = CategoryPalette(
+        container = Color(0xFFD8E4FF),
+        onContainer = Color(0xFF0E2C66),
+        accent = Color(0xFF2254B3),
+    ),
+    spreadsheet = CategoryPalette(
+        container = Color(0xFFC6F3DC),
+        onContainer = Color(0xFF08422B),
+        accent = Color(0xFF186A50),
+    ),
+    presentation = CategoryPalette(
+        container = Color(0xFFFFE5B8),
+        onContainer = Color(0xFF5A3600),
+        accent = Color(0xFFA86800),
+    ),
+    text = CategoryPalette(
+        container = Color(0xFFEBDDFE),
+        onContainer = Color(0xFF3B1A66),
+        accent = Color(0xFF6E45A8),
+    ),
+)
+
+val ExpressiveExtendedDark = OpisExtendedColors(
+    pdf = CategoryPalette(
+        container = Color(0xFF5C2214),
+        onContainer = Color(0xFFFFD5C8),
+        accent = Color(0xFFFFB59D),
+    ),
+    word = CategoryPalette(
+        container = Color(0xFF193A7A),
+        onContainer = Color(0xFFD8E4FF),
+        accent = Color(0xFFACC7FF),
+    ),
+    spreadsheet = CategoryPalette(
+        container = Color(0xFF134A34),
+        onContainer = Color(0xFFC6F3DC),
+        accent = Color(0xFF8CDAB8),
+    ),
+    presentation = CategoryPalette(
+        container = Color(0xFF5A3B08),
+        onContainer = Color(0xFFFFE5B8),
+        accent = Color(0xFFF4C368),
+    ),
+    text = CategoryPalette(
+        container = Color(0xFF422869),
+        onContainer = Color(0xFFEBDDFE),
+        accent = Color(0xFFD4BBFF),
+    ),
+)
+
+val LocalOpisExtendedColors = staticCompositionLocalOf { ExpressiveExtendedLight }
+
+val ExpressiveFolioLightScheme = lightColorScheme(
+    primary = CobaltIndigoLight,
+    onPrimary = OnCobaltIndigoLight,
+    primaryContainer = CobaltIndigoContainerLight,
+    onPrimaryContainer = OnCobaltIndigoContainerLight,
+    secondary = PersimmonLight,
+    onSecondary = OnPersimmonLight,
+    secondaryContainer = PersimmonContainerLight,
+    onSecondaryContainer = OnPersimmonContainerLight,
+    tertiary = BotanicalJadeLight,
+    onTertiary = OnBotanicalJadeLight,
+    tertiaryContainer = BotanicalJadeContainerLight,
+    onTertiaryContainer = OnBotanicalJadeContainerLight,
+    background = FolioAlabasterLight,
+    onBackground = FolioInkLight,
+    surface = FolioAlabasterLight,
+    onSurface = FolioInkLight,
+    surfaceVariant = FolioSurfaceLight,
+    onSurfaceVariant = FolioInkMutedLight,
+    surfaceContainerLowest = FolioSurfaceLowestLight,
+    surfaceContainerLow = FolioSurfaceLowLight,
+    surfaceContainer = FolioSurfaceLight,
+    surfaceContainerHigh = FolioSurfaceHighLight,
+    surfaceContainerHighest = FolioSurfaceHighestLight,
+    outline = FolioOutlineLight,
+    outlineVariant = FolioOutlineVariantLight,
+    error = Color(0xFFBA1A1A),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
+)
+
+val ExpressiveFolioDarkScheme = darkColorScheme(
+    primary = CobaltIndigoDark,
+    onPrimary = OnCobaltIndigoDark,
+    primaryContainer = CobaltIndigoContainerDark,
+    onPrimaryContainer = OnCobaltIndigoContainerDark,
+    secondary = PersimmonDark,
+    onSecondary = OnPersimmonDark,
+    secondaryContainer = PersimmonContainerDark,
+    onSecondaryContainer = OnPersimmonContainerDark,
+    tertiary = BotanicalJadeDark,
+    onTertiary = OnBotanicalJadeDark,
+    tertiaryContainer = BotanicalJadeContainerDark,
+    onTertiaryContainer = OnBotanicalJadeContainerDark,
+    background = FolioObsidianDark,
+    onBackground = FolioPaperDark,
+    surface = FolioObsidianDark,
+    onSurface = FolioPaperDark,
+    surfaceVariant = FolioSurfaceDark,
+    onSurfaceVariant = FolioPaperMutedDark,
+    surfaceContainerLowest = FolioSurfaceLowestDark,
+    surfaceContainerLow = FolioSurfaceLowDark,
+    surfaceContainer = FolioSurfaceDark,
+    surfaceContainerHigh = FolioSurfaceHighDark,
+    surfaceContainerHighest = FolioSurfaceHighestDark,
+    outline = FolioOutlineDark,
+    outlineVariant = FolioOutlineVariantDark,
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6),
 )

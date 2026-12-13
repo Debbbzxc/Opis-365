@@ -3,8 +3,21 @@
     <string name="app_name">Opis 365</string>
 
     <!-- Home screen -->
+    <string name="home_subtitle_empty">Offline reading sanctuary</string>
+    <plurals name="home_subtitle_count">
+        <item quantity="one">%1$d document · Offline</item>
+        <item quantity="other">%1$d documents · Offline</item>
+    </plurals>
+    <string name="home_hero_offline_badge">Offline · Zero permissions</string>
+    <string name="home_continue_reading">Continue reading</string>
+    <string name="home_resume_action">Resume</string>
+    <string name="home_clear_filters">Clear filters</string>
+    <string name="home_resume_page">Page %1$d</string>
+    <string name="home_resume_slide">Slide %1$d</string>
+    <string name="home_resume_sheet">Sheet %1$d</string>
     <string name="home_filter_recent_cd">Filter recent files</string>
     <string name="home_close_search_cd">Close search</string>
+    <string name="home_clear_search_cd">Clear search</string>
     <string name="home_appearance_cd">Appearance</string>
     <string name="home_search_placeholder">Filter recent files</string>
     <string name="home_open_file">Open file</string>
@@ -54,15 +67,43 @@
     <string name="viewer_zoom_reset_label">%1$d%% · Reset</string>
     <string name="viewer_zoom_reset_cd">Reset zoom, %1$d%%</string>
 
+    <!-- Outline, Notes & Sheet inspector -->
+    <string name="outline_title_document">Document outline</string>
+    <string name="outline_title_headings">Headings</string>
+    <string name="outline_empty_pdf">This PDF does not contain bookmarks.</string>
+    <string name="outline_empty_doc">No headings found in this document.</string>
+    <string name="notes_title">Speaker notes</string>
+    <string name="notes_slide_badge">Slide %1$d of %2$d</string>
+    <string name="notes_empty">No speaker notes for this slide.</string>
+    <string name="sheet_cell_label">Cell %1$s</string>
+    <string name="sheet_copy_value">Copy value</string>
+    <string name="sheet_empty_title">Empty sheet</string>
+    <string name="sheet_empty_body">This sheet has no rows or cells to display.</string>
+    <string name="sheet_no_sheets_title">No sheets found</string>
+    <string name="sheet_no_sheets_body">This workbook does not contain any readable sheets.</string>
+    <string name="sheet_load_error_title">Unable to load spreadsheet</string>
+    <string name="sheet_load_error_body">The spreadsheet structure could not be read.</string>
+    <string name="code_empty_title">Empty file</string>
+    <string name="code_empty_body">This file contains zero lines.</string>
+    <string name="code_load_error_title">Unable to load text file</string>
+    <string name="code_load_error_body">The file contents could not be decoded.</string>
+    <string name="pdf_load_error_title">Unable to render PDF</string>
+    <string name="pdf_load_error_body">Could not open this PDF for rendering.</string>
+    <string name="slides_empty_title">No slides found</string>
+    <string name="slides_empty_body">This presentation has no readable slides.</string>
+
     <!-- Appearance & Info sheets and Password dialog -->
     <string name="sheet_appearance_title">Appearance</string>
+    <string name="sheet_theme_section">Reading surface</string>
     <string name="sheet_reading_text_scale">Reading text scale</string>
+    <string name="sheet_font_preview_sample">Read documents cleanly, offline.</string>
+    <string name="sheet_reset_scale">Reset</string>
     <string name="sheet_dynamic_color_title">Dynamic color</string>
     <string name="sheet_dynamic_color_desc">Match your wallpaper palette for app chrome</string>
     <string name="sheet_invert_pdf_title">Invert PDF pages in dark mode</string>
     <string name="sheet_invert_pdf_desc">Softens bright white PDF pages when dark mode is active</string>
 
-    <string name="info_subtitle">%1$s document, %2$s</string>
+    <string name="info_subtitle">%1$s document · %2$s</string>
     <string name="info_print">Print</string>
     <string name="info_title">Title</string>
     <string name="info_author">Author</string>
@@ -80,7 +121,7 @@
     <string name="info_lines">Lines</string>
 
     <string name="password_dialog_title">Protected document</string>
-    <string name="password_dialog_prompt">Enter the password to open %1$s.</string>
+    <string name="password_dialog_prompt">Enter the password to unlock %1$s.</string>
     <string name="password_label">Password</string>
     <string name="password_hide_cd">Hide password</string>
     <string name="password_show_cd">Show password</string>

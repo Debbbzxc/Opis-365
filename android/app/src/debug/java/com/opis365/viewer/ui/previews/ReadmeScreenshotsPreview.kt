@@ -429,3 +429,87 @@ fun PresentationDarkPreview() {
         )
     }
 }
+
+@Preview(showSystemUi = false, showBackground = true, widthDp = 412, heightDp = 892)
+@Composable
+fun HomeEmptyLightPreview() {
+    Opis365Theme(readingTheme = ReadingTheme.LIGHT, useDynamicColor = false) {
+        HomeScreen(
+            recents = emptyList(),
+            preferences = AppPreferences(readingTheme = ReadingTheme.LIGHT, useDynamicColor = false),
+            onOpenDocumentPicker = {},
+            onOpenRecent = {},
+            onTogglePin = {},
+            onRemoveRecent = {},
+            onSelectTheme = {},
+            onToggleDynamicColor = {},
+            onToggleInvertPdf = {},
+            onChangeFontScale = {},
+        )
+    }
+}
+
+@Preview(showSystemUi = false, showBackground = true, widthDp = 412, heightDp = 892)
+@Composable
+fun ViewerLockedLightPreview() {
+    val context = LocalContext.current
+    val engine = remember { RustDocumentEngine(context) }
+    Opis365Theme(readingTheme = ReadingTheme.LIGHT, useDynamicColor = false) {
+        ViewerScreen(
+            state = ViewerUiState.PasswordPrompt(
+                fileName = "Confidential_Board_Deck_2026.pdf",
+                errorText = null,
+                isSubmitting = false,
+            ),
+            preferences = AppPreferences(readingTheme = ReadingTheme.LIGHT, useDynamicColor = false),
+            launchedExternally = false,
+            isPinned = false,
+            engine = engine,
+            onNavigateBack = {},
+            onOpenHome = {},
+            onTogglePin = {},
+            onUnlockWithPassword = {},
+            onShareFile = { _, _ -> },
+            onPrintPdf = null,
+            onSelectTheme = {},
+            onToggleDynamicColor = {},
+            onToggleInvertPdf = {},
+            onChangeFontScale = {},
+            onToggleWrapCode = {},
+            onSavePosition = {},
+            onImmersiveChanged = {},
+        )
+    }
+}
+
+@Preview(showSystemUi = false, showBackground = true, widthDp = 412, heightDp = 892)
+@Composable
+fun ViewerErrorLightPreview() {
+    val context = LocalContext.current
+    val engine = remember { RustDocumentEngine(context) }
+    Opis365Theme(readingTheme = ReadingTheme.LIGHT, useDynamicColor = false) {
+        ViewerScreen(
+            state = ViewerUiState.Error(
+                title = "Unable to open document",
+                detail = "Access to this file has expired. Reopen it from your file manager or use Open file in Opis 365.",
+            ),
+            preferences = AppPreferences(readingTheme = ReadingTheme.LIGHT, useDynamicColor = false),
+            launchedExternally = false,
+            isPinned = false,
+            engine = engine,
+            onNavigateBack = {},
+            onOpenHome = {},
+            onTogglePin = {},
+            onUnlockWithPassword = {},
+            onShareFile = { _, _ -> },
+            onPrintPdf = null,
+            onSelectTheme = {},
+            onToggleDynamicColor = {},
+            onToggleInvertPdf = {},
+            onChangeFontScale = {},
+            onToggleWrapCode = {},
+            onSavePosition = {},
+            onImmersiveChanged = {},
+        )
+    }
+}

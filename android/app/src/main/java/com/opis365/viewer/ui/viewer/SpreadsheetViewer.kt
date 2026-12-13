@@ -3,6 +3,8 @@ package com.opis365.viewer.ui.viewer
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,24 +20,29 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material3.Button
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,10 +56,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -63,8 +75,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.toColorInt
+import com.opis365.viewer.R
 import com.opis365.viewer.data.RustDocumentEngine
 import com.opis365.viewer.data.SavedReadingPosition
+import com.opis365.viewer.ui.components.ExpressiveVisualStateCard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -133,10 +147,12 @@ fun SpreadsheetViewer(
 
     if (metasLoadError) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = "Could not load this spreadsheet.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.error,
+            ExpressiveVisualStateCard(
+                visualResId = R.drawable.visual_viewer_error,
+                title = stringResource(R.string.sheet_load_error_title),
+                body = stringResource(R.string.sheet_load_error_body),
+                visualSize = 164.dp,
+                visualShape = MaterialShapes.SoftBurst.toShape(),
             )
         }
         return
@@ -145,17 +161,19 @@ fun SpreadsheetViewer(
     val metas = sheetMetas
     if (metas == null) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            LoadingIndicator()
+            ContainedLoadingIndicator()
         }
         return
     }
 
     if (metas.isEmpty()) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = "This spreadsheet has no sheets.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            ExpressiveVisualStateCard(
+                visualResId = R.drawable.visual_no_matches,
+                title = stringResource(R.string.sheet_no_sheets_title),
+                body = stringResource(R.string.sheet_no_sheets_body),
+                visualSize = 164.dp,
+                visualShape = MaterialShapes.Clover4Leaf.toShape(),
             )
         }
         return
@@ -347,33 +365,61 @@ fun SpreadsheetViewer(
 
     Column(modifier = modifier.fillMaxSize()) {
         if (metas.size > 1) {
-            PrimaryScrollableTabRow(
-                selectedTabIndex = selectedSheet.coerceIn(0, metas.lastIndex),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                edgePadding = 12.dp,
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                metas.forEachIndexed { idx, meta ->
-                    Tab(
-                        selected = selectedSheet == idx,
-                        onClick = { selectedSheet = idx },
-                        text = {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(metas) { idx, meta ->
+                        val selected = selectedSheet == idx
+                        val radius by animateDpAsState(
+                            targetValue = if (selected) 24.dp else 12.dp,
+                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                            label = "sheetPillRadius",
+                        )
+                        val shape = RoundedCornerShape(radius)
+                        Surface(
+                            modifier = Modifier
+                                .clip(shape)
+                                .semantics { role = Role.Tab }
+                                .clickable { selectedSheet = idx },
+                            shape = shape,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            contentColor = if (selected) {
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        ) {
                             Text(
                                 text = meta.name,
+                                style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                             )
-                        },
-                    )
+                        }
+                    }
                 }
             }
         }
 
         if (totalRows == 0) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "This sheet is empty.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                ExpressiveVisualStateCard(
+                    visualResId = R.drawable.visual_no_matches,
+                    title = stringResource(R.string.sheet_empty_title),
+                    body = stringResource(R.string.sheet_empty_body),
+                    visualSize = 156.dp,
+                    visualShape = MaterialShapes.Clover4Leaf.toShape(),
                 )
             }
         } else {
@@ -488,39 +534,63 @@ fun SpreadsheetViewer(
 
     inspectedCell?.let { (r, c, content) ->
         val ctx = LocalContext.current
-        ModalBottomSheet(onDismissRequest = { inspectedCell = null }) {
+        ModalBottomSheet(
+            onDismissRequest = { inspectedCell = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text(
-                    text = "Cell ${columnLabel(c)}${r + 1}",
-                    style = MaterialTheme.typography.titleLarge,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    ) {
+                        Text(
+                            text = "${columnLabel(c)}${r + 1}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.sheet_cell_label, "${columnLabel(c)}${r + 1}"),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
                 Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text = content,
                         style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(16.dp),
                     )
                 }
-                FilledTonalButton(
+                Button(
                     onClick = {
                         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("Cell", content))
                         inspectedCell = null
                     },
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(vertical = 13.dp, horizontal = 20.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Copy value")
+                    Text(stringResource(R.string.sheet_copy_value))
                 }
             }
         }

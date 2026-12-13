@@ -11,6 +11,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -19,11 +20,11 @@ import androidx.core.view.WindowCompat
 import com.opis365.viewer.data.ReadingTheme
 
 private val ExpressiveShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -46,9 +47,11 @@ fun Opis365Theme(
         useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        isDark -> WarmEditorialDarkScheme
-        else -> WarmEditorialLightScheme
+        isDark -> ExpressiveFolioDarkScheme
+        else -> ExpressiveFolioLightScheme
     }
+
+    val extendedColors = if (isDark) ExpressiveExtendedDark else ExpressiveExtendedLight
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -63,11 +66,13 @@ fun Opis365Theme(
         }
     }
 
-    MaterialExpressiveTheme(
-        colorScheme = colorScheme,
-        typography = EditorialTypography,
-        shapes = ExpressiveShapes,
-        motionScheme = MotionScheme.expressive(),
-        content = content,
-    )
+    CompositionLocalProvider(LocalOpisExtendedColors provides extendedColors) {
+        MaterialExpressiveTheme(
+            colorScheme = colorScheme,
+            typography = EditorialTypography,
+            shapes = ExpressiveShapes,
+            motionScheme = MotionScheme.expressive(),
+            content = content,
+        )
+    }
 }

@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/Debbbzxc/Opis-365/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.1.1-2A5C82?style=for-the-badge" alt="Release v1.1.1" />
+    <img src="https://img.shields.io/badge/Release-v1.2.0-2A5C82?style=for-the-badge" alt="Release v1.2.0" />
   </a>
   <img src="https://img.shields.io/badge/Android-10%2B%20(API%2029)-4A6B5D?style=for-the-badge" alt="Android 10+ (API 29)" />
   <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-2A5C82?style=for-the-badge" alt="Jetpack Compose" />
@@ -34,7 +34,7 @@
 
 **Opis 365** is an **Android document viewer supporting multiple file types for reading/previewing with no editing overhead**. Built to be privacy-focused and offline-first, it opens PDFs, Word documents (including legacy `.doc`), spreadsheets, presentations, Markdown files, and structured plain text or source files entirely on-device—with no user account, no cloud sync, and **zero declared Android permissions** (not even `INTERNET`).
 
-The user interface follows a **Warm Editorial & Tactile Paper** Material 3 Expressive design system crafted in Jetpack Compose, backed by `opis-core`, a native Rust parsing library compiled for `arm64-v8a` and `x86_64` and bridged to Kotlin through UniFFI, along with bundled OFL-1.1 metric-compatible fonts (`Carlito`, `Caladea`, and `Liberation`) for consistent cross-platform document typography.
+The user interface follows a **Tactile Folio** Material 3 Expressive design system crafted in Jetpack Compose with bundled offline Nano Banana illustrations, backed by `opis-core`, a native Rust parsing library compiled for `arm64-v8a` and `x86_64` and bridged to Kotlin through UniFFI, along with bundled OFL-1.1 metric-compatible fonts (`Carlito`, `Caladea`, and `Liberation`) for consistent cross-platform document typography.
 
 ---
 
@@ -176,7 +176,7 @@ Opis 365/
 ├── docs/
 │   ├── assets/                           # README banner and store badges (SVG)
 │   └── screenshots/                      # Compose Preview screenshots
-├── RELEASE_NOTES.md                      # v1.1.1 release summary and verification hashes
+├── RELEASE_NOTES.md                      # v1.2.0 release summary and verification hashes
 └── README.md
 ```
 
@@ -216,14 +216,14 @@ Click the **Get it on Obtainium** badge at the top of this page to add the repos
    ```
 3. Obtainium tracks GitHub Releases automatically and notifies you when updates are published.
 
-### Release Verification (`v1.1.1`)
+### Release Verification (`v1.2.0`)
 
 Verify the integrity and signing identity of `app-release.apk` before installing:
 
 | Property | Value |
 | :--- | :--- |
-| **File** | `app-release.apk` (`12.82 MB` / `13,439,560` bytes) |
-| **APK SHA-256** | `6233FFF8B40175E12046BFDE530CE2E328088D04C9440F9909351B42D4C33717` |
+| **File** | `app-release.apk` (`16.25 MB` / `17,043,596` bytes) |
+| **APK SHA-256** | `0BCF9DC0C6F95270939E8C808F4DB5AEA571F3871B82F867CB860A2EA653E700` |
 | **Signing Certificate SHA-256** | `43502068094be35b5be4d62dcdbe5c1db60a633b061879019fa3cdd664acd5a8` |
 
 ---
@@ -291,4 +291,4 @@ Opis 365 declares **zero `<uses-permission>` entries** in `android/app/src/main/
 
 ## Release Notes
 
-See [RELEASE_NOTES.md](RELEASE_NOTES.md) for detailed `v1.1.1` highlights and verification metadata.
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for detailed `v1.2.0` highlights and verification metadata.

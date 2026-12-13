@@ -15,19 +15,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
@@ -58,7 +61,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.toColorInt
 import coil.compose.AsyncImage
+import com.opis365.viewer.R
 import com.opis365.viewer.data.SavedReadingPosition
+import com.opis365.viewer.ui.components.ExpressiveOutlineSheet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -69,7 +74,6 @@ import java.io.File
 
 private val ALLOWED_LINK_SCHEMES = setOf("http", "https", "mailto")
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RichDocumentViewer(
     document: WordDocument,
@@ -149,42 +153,21 @@ fun RichDocumentViewer(
     }
 
     if (showOutlineSheet) {
-        ModalBottomSheet(onDismissRequest = onDismissOutline) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 28.dp),
-            ) {
-                Text("Headings", style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(12.dp))
-                if (document.outline.isEmpty()) {
-                    Text(
-                        text = "No headings found in this document.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        ExpressiveOutlineSheet(
+            title = stringResource(R.string.outline_title_headings),
+            emptyMessage = stringResource(R.string.outline_empty_doc),
+            items = document.outline,
+            subtitleForItem = { item -> "H${item.level}" },
+            onItemClick = { item ->
+                onDismissOutline()
+                scope.launch {
+                    listState.animateScrollToItem(
+                        item.targetIndex.toInt().coerceIn(0, (document.blocks.size - 1).coerceAtLeast(0)),
                     )
-                } else {
-                    LazyColumn(modifier = Modifier.height(320.dp)) {
-                        items(document.outline) { item ->
-                            OutlineRow(
-                                item = item,
-                                subtitle = "H${item.level}",
-                                onClick = {
-                                    onDismissOutline()
-                                    scope.launch {
-                                        listState.animateScrollToItem(
-                                            item.targetIndex.toInt().coerceIn(0, (document.blocks.size - 1).coerceAtLeast(0)),
-                                        )
-                                    }
-                                },
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        }
-                    }
                 }
-            }
-        }
+            },
+            onDismiss = onDismissOutline,
+        )
     }
 }
 
@@ -270,45 +253,63 @@ fun RenderDocBlock(
                 lineHeight = (24f * fontScale).sp,
                 fontStyle = FontStyle.Italic,
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .padding(12.dp),
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
             ) {
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .height(24.dp)
-                        .background(MaterialTheme.colorScheme.secondary),
-                )
-                Spacer(Modifier.width(12.dp))
-                StyledRunsText(
-                    runs = block.runs,
-                    baseStyle = style,
-                    searchQuery = searchQuery,
-                    highlightColor = highlightBg,
-                    modifier = Modifier.weight(1f),
-                )
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Surface(
+                        modifier = Modifier.size(32.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.FormatQuote,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    StyledRunsText(
+                        runs = block.runs,
+                        baseStyle = style,
+                        searchQuery = searchQuery,
+                        highlightColor = highlightBg,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
 
         is DocBlock.CodeBlock -> {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.small,
+                shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
+                Column(modifier = Modifier.padding(14.dp)) {
                     block.language?.let { lang ->
-                        Text(
-                            text = lang,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        ) {
+                            Text(
+                                text = lang,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                            )
+                        }
                     }
                     Text(
                         text = block.code,
@@ -326,9 +327,9 @@ fun RenderDocBlock(
         is DocBlock.Table -> {
             val scroll = rememberScrollState()
             Surface(
-                shape = MaterialTheme.shapes.small,
+                shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
             ) {
                 Column(modifier = Modifier.horizontalScroll(scroll)) {
                     if (block.headers.isNotEmpty()) {

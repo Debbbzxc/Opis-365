@@ -7,21 +7,28 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -43,19 +50,23 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,10 +82,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.opis365.viewer.R
@@ -85,7 +98,9 @@ import com.opis365.viewer.data.SavedReadingPosition
 import com.opis365.viewer.data.shortBadge
 import com.opis365.viewer.ui.components.AppearanceSheet
 import com.opis365.viewer.ui.components.DocumentInfoSheet
+import com.opis365.viewer.ui.components.ExpressiveVisualStateCard
 import com.opis365.viewer.ui.components.PasswordUnlockDialog
+import com.opis365.viewer.ui.components.categoryPalette
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -347,20 +362,28 @@ fun ViewerScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             AnimatedVisibility(
                 visible = !immersiveMode || searchOpen || state !is ViewerUiState.Ready,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+                enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
+                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
             ) {
-                Column {
+                Column(modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)) {
                     val ready = state as? ViewerUiState.Ready
                     TopAppBar(
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         ),
                         navigationIcon = {
-                            IconButton(onClick = onNavigateBack) {
+                            FilledTonalIconButton(
+                                onClick = onNavigateBack,
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                modifier = Modifier.padding(start = 6.dp),
+                            ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                                     contentDescription = stringResource(
@@ -376,7 +399,10 @@ fun ViewerScreen(
                                 is ViewerUiState.Ready -> state.metadata.fileName
                                 is ViewerUiState.Error -> stringResource(R.string.viewer_cannot_open_title)
                             }
-                            Column {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.padding(start = 4.dp),
+                            ) {
                                 Text(
                                     text = titleText,
                                     style = MaterialTheme.typography.titleMedium,
@@ -384,6 +410,7 @@ fun ViewerScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 if (ready != null) {
+                                    val palette = categoryPalette(ready.metadata.category)
                                     val badge = if (ready.content is LoadedDocumentContent.PrintDoc && mobileView) {
                                         stringResource(
                                             R.string.viewer_badge_mobile_view,
@@ -392,19 +419,41 @@ fun ViewerScreen(
                                     } else {
                                         pdfPageBadge ?: ready.metadata.format.shortBadge()
                                     }
-                                    Text(
-                                        text = badge,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = palette.container,
+                                        contentColor = palette.onContainer,
+                                    ) {
+                                        Text(
+                                            text = badge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = FontFamily.Monospace,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                    }
                                 }
                             }
                         },
                         actions = {
                             if (ready != null) {
                                 if (ready.content is LoadedDocumentContent.PrintDoc) {
-                                    IconButton(onClick = { mobileView = !mobileView }) {
+                                    FilledTonalIconButton(
+                                        onClick = { mobileView = !mobileView },
+                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                            containerColor = if (mobileView) {
+                                                MaterialTheme.colorScheme.primaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                            },
+                                            contentColor = if (mobileView) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                        ),
+                                    ) {
                                         Icon(
                                             imageVector = if (mobileView) Icons.AutoMirrored.Outlined.Article else Icons.Outlined.PhoneAndroid,
                                             contentDescription = stringResource(
@@ -417,13 +466,27 @@ fun ViewerScreen(
                                         )
                                     }
                                 }
-                                IconButton(onClick = {
-                                    searchOpen = !searchOpen
-                                    if (!searchOpen) {
-                                        searchQuery = ""
-                                        runSearch("")
-                                    }
-                                }) {
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        searchOpen = !searchOpen
+                                        if (!searchOpen) {
+                                            searchQuery = ""
+                                            runSearch("")
+                                        }
+                                    },
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = if (searchOpen) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                        },
+                                        contentColor = if (searchOpen) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                    ),
+                                ) {
                                     Icon(
                                         imageVector = if (searchOpen) Icons.Outlined.Close else Icons.Outlined.Search,
                                         contentDescription = stringResource(
@@ -431,18 +494,37 @@ fun ViewerScreen(
                                         ),
                                     )
                                 }
-                                IconButton(onClick = onTogglePin) {
+                                FilledTonalIconButton(
+                                    onClick = onTogglePin,
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = if (isPinned) {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                        },
+                                        contentColor = if (isPinned) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                    ),
+                                ) {
                                     Icon(
                                         imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
                                         contentDescription = stringResource(
                                             if (isPinned) R.string.viewer_unpin_cd else R.string.viewer_pin_cd,
                                         ),
-                                        tint = if (isPinned) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
                             }
                             if (launchedExternally) {
-                                IconButton(onClick = onOpenHome) {
+                                FilledTonalIconButton(
+                                    onClick = onOpenHome,
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Home,
                                         contentDescription = stringResource(R.string.viewer_home_cd),
@@ -452,69 +534,130 @@ fun ViewerScreen(
                         },
                     )
 
-                    if (searchOpen && ready != null) {
+                    AnimatedVisibility(
+                        visible = searchOpen && ready != null,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
                         LaunchedEffect(searchOpen) {
                             if (searchOpen) {
                                 runCatching { searchFocusRequester.requestFocus() }
                             }
                         }
-                        Row(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = {
-                                    searchQuery = it
-                                    runSearch(it)
-                                },
-                                placeholder = { Text(stringResource(R.string.viewer_find_placeholder)) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(
-                                    onSearch = {
-                                        if (totalMatches > 0) {
-                                            stepMatch(1)
-                                        } else if (searchQuery.isNotBlank()) {
-                                            runSearch(searchQuery, immediate = true)
-                                        }
-                                    },
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 800.dp)
+                                    .heightIn(min = 50.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
                                 ),
-                                shape = RoundedCornerShape(14.dp),
-                                suffix = {
-                                    if (searchQuery.isNotBlank()) {
-                                        Text(
-                                            text = if (totalMatches == 0) {
-                                                stringResource(R.string.viewer_search_zero)
-                                            } else {
-                                                stringResource(
-                                                    R.string.viewer_search_progress,
-                                                    displayActiveMatchIdx + 1,
-                                                    totalMatches,
-                                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Box(
+                                        modifier = Modifier.weight(1f),
+                                        contentAlignment = Alignment.CenterStart,
+                                    ) {
+                                        if (searchQuery.isEmpty()) {
+                                            Text(
+                                                text = stringResource(R.string.viewer_find_placeholder),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = searchQuery,
+                                            onValueChange = {
+                                                searchQuery = it
+                                                runSearch(it)
                                             },
-                                            style = MaterialTheme.typography.labelSmall,
+                                            singleLine = true,
+                                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            ),
+                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                            keyboardActions = KeyboardActions(
+                                                onSearch = {
+                                                    if (totalMatches > 0) {
+                                                        stepMatch(1)
+                                                    } else if (searchQuery.isNotBlank()) {
+                                                        runSearch(searchQuery, immediate = true)
+                                                    }
+                                                },
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .focusRequester(searchFocusRequester),
                                         )
                                     }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .focusRequester(searchFocusRequester),
-                            )
-                            IconButton(onClick = { stepMatch(-1) }, enabled = totalMatches > 0) {
-                                Icon(
-                                    Icons.Outlined.KeyboardArrowUp,
-                                    contentDescription = stringResource(R.string.viewer_prev_match_cd),
-                                )
-                            }
-                            IconButton(onClick = { stepMatch(1) }, enabled = totalMatches > 0) {
-                                Icon(
-                                    Icons.Outlined.KeyboardArrowDown,
-                                    contentDescription = stringResource(R.string.viewer_next_match_cd),
-                                )
+
+                                    if (searchQuery.isNotBlank()) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (totalMatches == 0) {
+                                                MaterialTheme.colorScheme.errorContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.primaryContainer
+                                            },
+                                            contentColor = if (totalMatches == 0) {
+                                                MaterialTheme.colorScheme.onErrorContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            },
+                                        ) {
+                                            Text(
+                                                text = if (totalMatches == 0) {
+                                                    stringResource(R.string.viewer_search_zero)
+                                                } else {
+                                                    stringResource(
+                                                        R.string.viewer_search_progress,
+                                                        displayActiveMatchIdx + 1,
+                                                        totalMatches,
+                                                    )
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                            )
+                                        }
+                                    }
+
+                                    IconButton(onClick = { stepMatch(-1) }, enabled = totalMatches > 0) {
+                                        Icon(
+                                            Icons.Outlined.KeyboardArrowUp,
+                                            contentDescription = stringResource(R.string.viewer_prev_match_cd),
+                                        )
+                                    }
+                                    IconButton(onClick = { stepMatch(1) }, enabled = totalMatches > 0) {
+                                        Icon(
+                                            Icons.Outlined.KeyboardArrowDown,
+                                            contentDescription = stringResource(R.string.viewer_next_match_cd),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -530,17 +673,29 @@ fun ViewerScreen(
         ) {
             when (state) {
                 is ViewerUiState.Loading -> {
-                    Column(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(24.dp),
+                        shape = RoundedCornerShape(28.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        tonalElevation = 2.dp,
                     ) {
-                        LoadingIndicator()
-                        Text(
-                            text = stringResource(R.string.viewer_opening_file, state.displayName),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 32.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            ContainedLoadingIndicator()
+                            Text(
+                                text = stringResource(R.string.viewer_opening_file, state.displayName),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
 
@@ -555,23 +710,26 @@ fun ViewerScreen(
                 }
 
                 is ViewerUiState.Error -> {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(28.dp),
-                        horizontalAlignment = Alignment.Start,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(state.title, style = MaterialTheme.typography.headlineSmall)
-                        Text(
-                            text = state.detail,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ExpressiveVisualStateCard(
+                            visualResId = R.drawable.visual_viewer_error,
+                            title = state.title,
+                            body = state.detail,
+                            visualSize = 176.dp,
+                            visualShape = MaterialShapes.SoftBurst.toShape(),
+                            action = {
+                                Button(
+                                    onClick = onNavigateBack,
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+                                ) {
+                                    Text(stringResource(R.string.viewer_go_back))
+                                }
+                            },
                         )
-                        Spacer(Modifier.height(6.dp))
-                        Button(onClick = onNavigateBack) {
-                            Text(stringResource(R.string.viewer_go_back))
-                        }
                     }
                 }
 
@@ -705,12 +863,14 @@ fun ViewerScreen(
                     // Material 3 Expressive HorizontalFloatingToolbar
                     AnimatedVisibility(
                         visible = !immersiveMode,
-                        enter = fadeIn() + slideInVertically { it / 2 },
-                        exit = fadeOut() + slideOutVertically { it / 2 },
+                        enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                            slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it / 2 },
+                        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                            slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(bottom = 12.dp),
+                            .padding(bottom = 14.dp),
                     ) {
                         HorizontalFloatingToolbar(
                             expanded = true,
@@ -729,20 +889,47 @@ fun ViewerScreen(
                                 }
                                 is LoadedDocumentContent.Slides -> {
                                     IconButton(onClick = { showOutlineOrNotes = true }) {
-                                        Icon(
-                                            Icons.Outlined.Description,
-                                            contentDescription = stringResource(
-                                                if (slideHasNotes) {
-                                                    R.string.viewer_speaker_notes_cd
-                                                } else {
-                                                    R.string.viewer_no_notes_cd
-                                                },
-                                            ),
-                                        )
+                                        Box {
+                                            Icon(
+                                                Icons.Outlined.Description,
+                                                contentDescription = stringResource(
+                                                    if (slideHasNotes) {
+                                                        R.string.viewer_speaker_notes_cd
+                                                    } else {
+                                                        R.string.viewer_no_notes_cd
+                                                    },
+                                                ),
+                                            )
+                                            if (slideHasNotes) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(7.dp)
+                                                        .align(Alignment.TopEnd)
+                                                        .background(
+                                                            color = MaterialTheme.colorScheme.secondary,
+                                                            shape = CircleShape,
+                                                        ),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                                 is LoadedDocumentContent.PlainCode -> {
-                                    IconButton(onClick = { onToggleWrapCode(!preferences.wrapCodeLines) }) {
+                                    FilledTonalIconButton(
+                                        onClick = { onToggleWrapCode(!preferences.wrapCodeLines) },
+                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                            containerColor = if (preferences.wrapCodeLines) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0f)
+                                            },
+                                            contentColor = if (preferences.wrapCodeLines) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            },
+                                        ),
+                                    ) {
                                         Icon(
                                             Icons.AutoMirrored.Outlined.WrapText,
                                             contentDescription = stringResource(

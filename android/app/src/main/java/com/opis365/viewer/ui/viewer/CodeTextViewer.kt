@@ -14,10 +14,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +33,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -39,8 +42,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.opis365.viewer.R
 import com.opis365.viewer.data.RustDocumentEngine
 import com.opis365.viewer.data.SavedReadingPosition
+import com.opis365.viewer.ui.components.ExpressiveVisualStateCard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -90,10 +95,12 @@ fun CodeTextViewer(
 
     if (loadError) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = "Could not load this text file.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.error,
+            ExpressiveVisualStateCard(
+                visualResId = R.drawable.visual_viewer_error,
+                title = stringResource(R.string.code_load_error_title),
+                body = stringResource(R.string.code_load_error_body),
+                visualSize = 164.dp,
+                visualShape = MaterialShapes.SoftBurst.toShape(),
             )
         }
         return
@@ -102,17 +109,19 @@ fun CodeTextViewer(
     val lineCount = totalLines
     if (lineCount == null) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            LoadingIndicator()
+            ContainedLoadingIndicator()
         }
         return
     }
 
     if (lineCount == 0) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = "This file is empty.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            ExpressiveVisualStateCard(
+                visualResId = R.drawable.visual_no_matches,
+                title = stringResource(R.string.code_empty_title),
+                body = stringResource(R.string.code_empty_body),
+                visualSize = 156.dp,
+                visualShape = MaterialShapes.Gem.toShape(),
             )
         }
         return
@@ -313,7 +322,7 @@ fun CodeTextViewer(
                                         Color.Transparent
                                     },
                                 )
-                                .padding(vertical = 2.dp, horizontal = 8.dp),
+                                .padding(vertical = 2.dp),
                         ) {
                             Text(
                                 text = lineNumber.toString(),
@@ -322,11 +331,16 @@ fun CodeTextViewer(
                                     fontSize = (11.5f * fontScale).sp,
                                     lineHeight = (19f * fontScale).sp,
                                 ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                color = if (isHitLine) {
+                                    MaterialTheme.colorScheme.secondary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                },
                                 textAlign = TextAlign.End,
                                 modifier = Modifier
                                     .width(gutterWidthDp)
-                                    .padding(end = 10.dp),
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.7f))
+                                    .padding(horizontal = 8.dp),
                             )
                             Text(
                                 text = annotated,
@@ -336,6 +350,7 @@ fun CodeTextViewer(
                                     lineHeight = (19f * fontScale).sp,
                                 ),
                                 softWrap = wrapLines,
+                                modifier = Modifier.padding(start = 10.dp, end = 12.dp),
                             )
                         }
                     }

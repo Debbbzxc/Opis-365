@@ -18,21 +18,26 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,13 +53,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.opis365.viewer.R
 import com.opis365.viewer.data.ReadingTheme
 import com.opis365.viewer.data.SavedReadingPosition
+import com.opis365.viewer.ui.components.ExpressiveVisualStateCard
 import com.opis365.viewer.ui.theme.Opis365Theme
 import kotlinx.coroutines.delay
 import org.json.JSONArray
@@ -64,7 +72,7 @@ import uniffi.opis_core.PresentationDocument
 import kotlin.math.abs
 
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PresentationViewer(
     presentation: PresentationDocument,
@@ -83,10 +91,12 @@ fun PresentationViewer(
     val slides = presentation.slides
     if (slides.isEmpty()) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = "This presentation has no readable slides.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            ExpressiveVisualStateCard(
+                visualResId = R.drawable.visual_no_matches,
+                title = stringResource(R.string.slides_empty_title),
+                body = stringResource(R.string.slides_empty_body),
+                visualSize = 156.dp,
+                visualShape = MaterialShapes.SoftBurst.toShape(),
             )
         }
         return
@@ -99,7 +109,7 @@ fun PresentationViewer(
     val filmstripState = rememberLazyListState(initialFirstVisibleItemIndex = currentSlideIndex)
 
     val deskBgHex = remember(isDarkSurface) {
-        if (isDarkSurface) "#141414" else "#E6E3DC"
+        if (isDarkSurface) "#121216" else "#E8E3DA"
     }
     val latestDeskBgHex by rememberUpdatedState(deskBgHex)
     val latestImageCacheDir by rememberUpdatedState(presentation.imageCacheDir)
@@ -170,7 +180,7 @@ fun PresentationViewer(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(if (isDarkSurface) Color(0xFF141414) else Color(0xFFE6E3DC))
+                        .background(if (isDarkSurface) Color(0xFF121216) else Color(0xFFE8E3DA))
                         .padding(14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -314,23 +324,23 @@ fun PresentationViewer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .padding(top = 10.dp, bottom = 92.dp)
+                    .padding(top = 12.dp, bottom = 94.dp)
                     .selectableGroup(),
                 contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 itemsIndexed(slides) { idx, slide ->
                     val selected = currentSlideIndex == idx
                     Surface(
                         modifier = Modifier
-                            .widthIn(min = 56.dp, max = 140.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .widthIn(min = 68.dp, max = 148.dp)
+                            .clip(RoundedCornerShape(16.dp))
                             .selectable(
                                 selected = selected,
                                 role = Role.Tab,
                                 onClick = { currentSlideIndex = idx },
                             ),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = if (selected) {
                             MaterialTheme.colorScheme.primaryContainer
                         } else {
@@ -341,27 +351,59 @@ fun PresentationViewer(
                             color = if (selected) {
                                 MaterialTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.outlineVariant
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
                             },
                         ),
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Text(
-                                text = "${idx + 1}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerLowest
+                                    },
+                                    contentColor = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                ) {
+                                    Text(
+                                        text = "${idx + 1}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    )
+                                }
+                                if (slide.notes != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .background(
+                                                color = MaterialTheme.colorScheme.secondary,
+                                                shape = CircleShape,
+                                            ),
+                                    )
+                                }
+                            }
                             Text(
                                 text = slide.title ?: "Slide ${idx + 1}",
                                 style = MaterialTheme.typography.bodySmall,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -374,28 +416,55 @@ fun PresentationViewer(
 
     if (showNotesSheet) {
         val currentSlide = slides.getOrNull(currentSlideIndex)
-        ModalBottomSheet(onDismissRequest = onDismissNotes) {
+        ModalBottomSheet(
+            onDismissRequest = onDismissNotes,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = "Speaker notes — Slide ${currentSlideIndex + 1}",
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Text(
-                    text = currentSlide?.notes ?: "No speaker notes for this slide.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (currentSlide?.notes != null) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.notes_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.notes_slide_badge, currentSlideIndex + 1, slides.size),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = currentSlide?.notes ?: stringResource(R.string.notes_empty),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (currentSlide?.notes != null) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
             }
         }
     }

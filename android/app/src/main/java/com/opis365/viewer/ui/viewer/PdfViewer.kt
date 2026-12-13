@@ -26,14 +26,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -54,10 +54,13 @@ import androidx.compose.ui.graphics.asComposeColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import com.opis365.viewer.R
 import com.opis365.viewer.data.SavedReadingPosition
+import com.opis365.viewer.ui.components.ExpressiveOutlineSheet
+import com.opis365.viewer.ui.components.ExpressiveVisualStateCard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +70,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import uniffi.opis_core.OutlineItem
 import uniffi.opis_core.PdfInfo
 import java.io.File
 import kotlin.math.roundToInt
@@ -239,10 +241,12 @@ fun PdfViewer(
 
     if (openFailed) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = "Could not open this PDF for rendering.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.error,
+            ExpressiveVisualStateCard(
+                visualResId = R.drawable.visual_viewer_error,
+                title = stringResource(R.string.pdf_load_error_title),
+                body = stringResource(R.string.pdf_load_error_body),
+                visualSize = 164.dp,
+                visualShape = MaterialShapes.SoftBurst.toShape(),
             )
         }
         return
@@ -251,13 +255,13 @@ fun PdfViewer(
     val holder = rendererHolder
     if (holder == null) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            LoadingIndicator()
+            ContainedLoadingIndicator()
         }
         return
     }
 
     val pdfRenderer = holder.second
-    val deskBgColor = if (isDarkSurface) Color(0xFF141414) else Color(0xFFE6E3DC)
+    val deskBgColor = if (isDarkSurface) Color(0xFF121216) else Color(0xFFE8E3DA)
 
     BoxWithConstraints(
         modifier = modifier
@@ -297,42 +301,21 @@ fun PdfViewer(
     }
 
     if (showOutlineSheet) {
-        ModalBottomSheet(onDismissRequest = onDismissOutline) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 28.dp),
-            ) {
-                Text("Document outline", style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(12.dp))
-                if (pdfInfo.outline.isEmpty()) {
-                    Text(
-                        text = "This PDF does not contain bookmarks.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        ExpressiveOutlineSheet(
+            title = stringResource(R.string.outline_title_document),
+            emptyMessage = stringResource(R.string.outline_empty_pdf),
+            items = pdfInfo.outline,
+            subtitleForItem = { item -> "Page ${item.targetIndex + 1u}" },
+            onItemClick = { item ->
+                onDismissOutline()
+                scope.launch {
+                    listState.animateScrollToItem(
+                        item.targetIndex.toInt().coerceIn(0, (pageCount - 1).coerceAtLeast(0)),
                     )
-                } else {
-                    LazyColumn(modifier = Modifier.height(320.dp)) {
-                        items(pdfInfo.outline) { item ->
-                            OutlineRow(
-                                item = item,
-                                subtitle = "Page ${item.targetIndex + 1u}",
-                                onClick = {
-                                    onDismissOutline()
-                                    scope.launch {
-                                        listState.animateScrollToItem(
-                                            item.targetIndex.toInt().coerceIn(0, (pageCount - 1).coerceAtLeast(0)),
-                                        )
-                                    }
-                                },
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        }
-                    }
                 }
-            }
-        }
+            },
+            onDismiss = onDismissOutline,
+        )
     }
 }
 
@@ -412,38 +395,8 @@ private fun PdfPageCard(
                     .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentAlignment = Alignment.Center,
             ) {
-                LoadingIndicator()
+                ContainedLoadingIndicator()
             }
         }
-    }
-}
-
-@Composable
-fun OutlineRow(
-    item: OutlineItem,
-    subtitle: String,
-    onClick: () -> Unit,
-) {
-    val indent = ((item.level.toInt() - 1).coerceIn(0, 4) * 14).dp
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(start = indent, top = 12.dp, bottom = 12.dp, end = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(end = 12.dp),
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }

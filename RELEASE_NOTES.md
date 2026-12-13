@@ -1,14 +1,14 @@
-# Opis 365 v1.1.1
+# Opis 365 v1.2.0
 
 **Opis 365** is an **Android document viewer supporting multiple file types for reading/previewing with no editing overhead**. Built offline-first with Jetpack Compose and a native Rust parsing engine (`opis-core`), it opens PDFs, Word documents, spreadsheets, presentations, Markdown, and plain or structured text files locally on your device—with no user account, no cloud sync, and zero declared Android permissions.
 
-## What's New in v1.1.1
+## What's New in v1.2.0
 
-- **Hardened WebView Virtual Origin:** Migrated Word Print Layout and Presentation viewers to a sandboxed virtual origin (`https://appassets.androidplatform.net/`), disabling `file://` and arbitrary network access, serving bundled fonts and extracted media through path-validated handlers, and blocking unsafe link schemes (`javascript:`, `file:`, `content:`, `intent:`).
-- **Rust Core (`opis-core`) Security & Reliability:** Added HTML, URL, and font-face sanitization, streaming ZIP decompression caps (32 MB XML/text, 20 MB media), cycle detection for PDF outline traversal, UniFFI Android cleaner support (`android_cleaner = true`) for reliable native resource cleanup, and portable Android NDK build script discovery.
-- **URI, File & Cache Hardening:** Blocked `file://` access to private app directories, disabled Android backup (`allowBackup="false"`), switched opened/fallback document caching to atomic temp-file writes with filename sanitization and truncation, added periodic cache pruning and unlocked-PDF cleanup, fixed `OpenDocument` persistable URI permissions and internal viewer intent extras, and added clear error states for expired URI permissions.
-- **Viewer Stability, Accessibility & Lint Fixes:** Improved state and zoom tracking (`WebViewScaleState`) across native and WebView viewers, fixed presentation deck/theme updates, moved file sharing off the main thread, added cancellation-aware PDF printing, centralized strings and accessibility content descriptions in `strings.xml`, and resolved Android Lint warnings (`LocalResources`, KTX `toUri`, `PluralsCandidate`).
-- **Expanded Test Coverage:** Added Android unit tests (`DocumentRepositoryHelpersTest`, `ModelsAndFormatsTest`) and Rust tests covering ZIP limits, sanitization, and cyclic PDF outlines.
+- **Tactile Folio Material 3 Expressive Redesign:** Introduced a refreshed high-contrast Light and Dark color system (`ExpressiveFolioLightScheme` / `ExpressiveFolioDarkScheme`), per-category semantic color tokens (`LocalOpisExtendedColors`), an expressive `EditorialTypography` hierarchy, `MotionScheme.expressive()` spring animations, `MaterialShapes` document badges (`Cookie7Sided`, `Slanted`, `Clover4Leaf`, `SoftBurst`, `Gem`), and segmented grouped list containers.
+- **Offline Nano Banana Visual Artwork:** Bundled six cohesive tactile-papercraft illustrations locally in `res/drawable-nodpi/` across the Home hero spotlight card, empty reading room, no-matches and empty-outline states, password unlock dialog, viewer error screen, and Appearance Studio header—preserving zero Android permissions and 100% offline operation.
+- **Redesigned Home Library UX:** Upgraded the library with a collapsing `MediumFlexibleTopAppBar` and live document count subtitle, inline pill search bar, Hero Sanctuary spotlight card with one-tap resume for the most recently opened file, spring-animated category filter pills with counts, a horizontal Pinned folio carousel, a segmented Recent list with saved-position pills (`Page`, `Slide`, `Sheet`), one-tap Clear Filters, and a scroll-collapsing `MediumExtendedFloatingActionButton`.
+- **Redesigned Viewer Chrome, Sheets & Dialogs:** Added a tonal viewer top bar with category-colored status pill, an expressive pill find-in-document dock with match counter, `ContainedLoadingIndicator` loading states, `HorizontalFloatingToolbar` with a speaker-notes indicator dot and active code-wrap state, an Appearance Studio sheet featuring a connected `ToggleButton` theme selector and live text-scale preview, a segmented Document Info sheet, and a custom `PasswordUnlockDialog`.
+- **Unified Document Viewer Polish:** Consolidated document outlines into a shared `ExpressiveOutlineSheet` across PDF, Word, and Markdown viewers; upgraded the Presentation slide filmstrip with slide number pills and speaker-notes indicators; added a pill sheet switcher and cell inspector in the Spreadsheet viewer; styled rounded callout quotes, language-badged code blocks, and tables in Markdown; and added a tonal line-number gutter in the Text & Code viewer.
 
 ## Supported Formats
 
@@ -32,6 +32,6 @@
 
 ## Verification
 
-- **File:** `app-release.apk` (`12.82 MB` / `13,439,560` bytes)
-- **APK SHA-256:** `6233FFF8B40175E12046BFDE530CE2E328088D04C9440F9909351B42D4C33717`
+- **File:** `app-release.apk` (`16.25 MB` / `17,043,596` bytes)
+- **APK SHA-256:** `0BCF9DC0C6F95270939E8C808F4DB5AEA571F3871B82F867CB860A2EA653E700`
 - **Signing Certificate SHA-256:** `43502068094be35b5be4d62dcdbe5c1db60a633b061879019fa3cdd664acd5a8`

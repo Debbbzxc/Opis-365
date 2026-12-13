@@ -10,19 +10,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,13 +27,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.opis365.viewer.R
 import com.opis365.viewer.data.SavedReadingPosition
+import com.opis365.viewer.ui.components.ExpressiveOutlineSheet
 import kotlinx.coroutines.delay
 import uniffi.opis_core.PrintDocument
 
-@OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 fun PrintDocumentViewer(
@@ -69,7 +63,7 @@ fun PrintDocumentViewer(
     val latestImageCacheDir by rememberUpdatedState(document.imageCacheDir)
 
     val deskBgHex = remember(isDarkSurface) {
-        if (isDarkSurface) "#1E1E1E" else "#E6E6E6"
+        if (isDarkSurface) "#121216" else "#E8E3DA"
     }
     val latestDeskBgHex by rememberUpdatedState(deskBgHex)
     val latestIsDarkSurface by rememberUpdatedState(isDarkSurface)
@@ -242,14 +236,15 @@ fun PrintDocumentViewer(
                 .padding(top = 12.dp, start = 12.dp),
         ) {
             Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.90f),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.92f),
                 contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                 shadowElevation = 4.dp,
             ) {
                 Text(
                     text = "Page ${currentPageZero + 1} of $totalPagesCount",
                     style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                 )
             }
@@ -266,41 +261,20 @@ fun PrintDocumentViewer(
     }
 
     if (showOutlineSheet) {
-        ModalBottomSheet(onDismissRequest = onDismissOutline) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 28.dp),
-            ) {
-                Text("Document outline", style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(12.dp))
-                if (document.outline.isEmpty()) {
-                    Text(
-                        text = "No headings found in this document.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    LazyColumn(modifier = Modifier.height(320.dp)) {
-                        items(document.outline) { item ->
-                            OutlineRow(
-                                item = item,
-                                subtitle = "H${item.level}",
-                                onClick = {
-                                    onDismissOutline()
-                                    webViewRef?.evaluateJavascript(
-                                        "document.getElementById('h-${item.targetIndex}')?.scrollIntoView({behavior:'smooth',block:'start'});",
-                                        null,
-                                    )
-                                },
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        }
-                    }
-                }
-            }
-        }
+        ExpressiveOutlineSheet(
+            title = stringResource(R.string.outline_title_document),
+            emptyMessage = stringResource(R.string.outline_empty_doc),
+            items = document.outline,
+            subtitleForItem = { item -> "H${item.level}" },
+            onItemClick = { item ->
+                onDismissOutline()
+                webViewRef?.evaluateJavascript(
+                    "document.getElementById('h-${item.targetIndex}')?.scrollIntoView({behavior:'smooth',block:'start'});",
+                    null,
+                )
+            },
+            onDismiss = onDismissOutline,
+        )
     }
 }
 
@@ -412,8 +386,8 @@ $fontFacesCss
     -webkit-text-size-adjust: 100%;
   }
   body.dark-mobile {
-    background-color: #141311;
-    color: #EDE9E0;
+    background-color: #121216;
+    color: #ECEAEF;
   }
   #mobile-doc {
     width: 100%;
@@ -436,20 +410,20 @@ $fontFacesCss
     margin: 0;
   }
   body.dark-mobile .docx-textbox {
-    background: #211F1B;
-    border-color: #444038;
-    color: #EDE9E0;
+    background: #212129;
+    border-color: #43414C;
+    color: #ECEAEF;
   }
   body.dark-mobile .docx-fn-ref,
   body.dark-mobile a {
-    color: #96C4EA;
+    color: #ACC7FF;
   }
   body.dark-mobile .docx-footnotes {
-    border-top-color: #444038;
+    border-top-color: #43414C;
   }
   body.dark-mobile .doc-table.default-grid th,
   body.dark-mobile .doc-table.default-grid td {
-    border-color: #444038;
+    border-color: #43414C;
   }
   .page-break, .inline-page-break {
     display: none;
